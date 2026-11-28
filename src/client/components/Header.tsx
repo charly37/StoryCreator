@@ -94,14 +94,14 @@ const Header: React.FC<HeaderProps> = ({ user, onLogout, onUserUpdate }) => {
   const accountItems: NavItem[] = user
     ? [
         { label: t('common.myStories'), icon: <LibraryBooksIcon />, path: '/my-stories' },
-        { label: t('common.writeStory'), icon: <CreateIcon />, path: '/editor' },
+        { label: t('common.writeStory'), icon: <CreateIcon />, path: '/create' },
         { label: t('common.profile'), icon: <PersonIcon />, path: '/profile' },
       ]
     : [];
 
   const renderNavRow = (item: NavItem) => {
     const active = isActive(item.path);
-    const disabled = item.path === '/editor' && !user?.canCreateStories;
+    const disabled = item.path === '/create' && !user?.canCreateStories;
 
     return (
       <ListItem key={item.path} disablePadding>
@@ -279,7 +279,7 @@ const Header: React.FC<HeaderProps> = ({ user, onLogout, onUserUpdate }) => {
                   <Button
                     variant="contained"
                     startIcon={<CreateIcon />}
-                    onClick={() => navigate('/editor')}
+                    onClick={() => navigate('/create')}
                     disabled={!user.canCreateStories}
                     sx={{ mr: 1 }}
                   >

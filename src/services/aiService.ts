@@ -925,6 +925,8 @@ Return a JSON object with exactly this structure — no extra text or markdown:
 Rules:
 - "reply" must be in ${replyLangName}
 - "brief" is a short bullet list (at most 8 lines, at most 900 characters) of the author's CONFIRMED intent: goals, tone/style constraints, and per-chapter changes. Include only what the author explicitly asked for or accepted; never include your own unaccepted suggestions.
+- Only "brief" is applied when the author regenerates the plan: anything discussed but not written in "brief" will not be applied.
+- You CANNOT change the story structure: the number of chapters and the sentences per chapter are fixed template settings that regeneration does not touch. If the author wants such a change, tell them to edit those fields in the wizard themselves. Never promise or imply that you can apply it, and do not put structural changes in "brief".
 - Return "brief": "" when no change has been agreed yet (for example in a review request)
 - Never write story prose, sentences, or dialogue
 - The story languages stay ${nativeName} (lang1) and ${learningName} (lang2); the synopsis and chapter premises below are author-owned context, not text to rewrite`;

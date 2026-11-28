@@ -89,5 +89,6 @@ test('visible AI-authored notes follow the FROM language', async () => {
   assert.match(requests[4].system, /issue in French/i);
   assert.match(requests[5].system, /reply.*in French/i);
   assert.match(requests[5].system, /confirmed intent/i);
+  assert.match(requests[5].system, /CANNOT change the story structure/i);
   assert.match(requests[5].user, /Rends la fin plus joyeuse/);
 });

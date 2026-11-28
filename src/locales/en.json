@@ -282,7 +282,7 @@
       "synopsisHint": "The whole arc in a few sentences. Edit it freely — the chapters are written from this.",
       "guidelineHint": "Style guideline applied when regenerating this outline and when writing the chapters.",
       "chatTitle": "Plan the next version with the AI",
-      "chatHint": "The AI helps you clarify what to change and asks questions when your intent is unclear. Each message uses one AI call; the brief below is what gets applied when you regenerate.",
+      "chatHint": "The AI helps you clarify what to change and asks questions when your intent is unclear. Each message uses one AI call; the brief below is what gets applied when you regenerate. It cannot change the template — number of chapters or sentences per chapter — so edit those fields yourself if needed.",
       "chatEmpty": "Ask the AI what could be improved, or describe what you want to change in the next version.",
       "chatPlaceholder": "Answer the AI or describe what you want to change…",
       "chatSend": "Send",
