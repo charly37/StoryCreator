@@ -84,6 +84,15 @@ expect(
   'an unsupported effort must be dropped, never clamped to a different tier'
 );
 
+const luna = resolveSelection('gpt-6-luna', 'max');
+expect(luna.apiModel === 'gpt-6-luna', 'gpt-6-luna must resolve to the gpt-6-luna API model');
+expect(luna.effort === 'max', 'gpt-6-luna must accept the max reasoning effort');
+expect(
+  resolveSelection('gpt-6-luna', 'none').effort === 'none',
+  'gpt-6-luna must accept the none reasoning effort'
+);
+expect(PREMIUM_MODEL_IDS.has('gpt-6-luna'), 'gpt-6-luna must stay opt-in (premium)');
+
 const unknown = resolveSelection('not-a-model', 'high');
 expect(
   unknown.spec.id === DEFAULT_AI_MODEL,

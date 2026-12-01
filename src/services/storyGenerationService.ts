@@ -14,7 +14,7 @@ import { formatChapterValidationFinding } from '../shared/chapterValidationMessa
 
 const log = createLogger('storyGeneration');
 
-/** Every selectable model id, derived from the shared catalogue (7 entries). */
+/** Every selectable model id, derived from the shared catalogue (8 entries). */
 export const ALLOWED_AI_MODELS: string[] = SELECTABLE_MODELS.map((model) => model.id);
 
 export { DEFAULT_AI_MODEL };

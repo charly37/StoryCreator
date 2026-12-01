@@ -183,7 +183,7 @@ background. The response is `202 Accepted` with a `Location` header and a
 | `topic` | string | no | Legacy single-label alias; converted into `labels` when provided |
 | `characters` | array | no | `[{ name, role, description, appearance }]`, max 20 |
 | `aiGuideline` | string | no | Private style guidance (max 2000 chars) |
-| `aiModel` | string | no | `gpt-4o-mini` (default), `gpt-4.1-mini`, `gpt-4o`, `gpt-5-mini`, `gpt-5-mini-high`, `gpt-5.6-luna`, `gpt-5.4-mini` — see `/metadata` for the full catalogue with prices and supported thinking levels |
+| `aiModel` | string | no | `gpt-4o-mini` (default), `gpt-4.1-mini`, `gpt-4o`, `gpt-5-mini`, `gpt-5-mini-high`, `gpt-5.6-luna`, `gpt-5.4-mini`, `gpt-6-luna` — see `/metadata` for the full catalogue with prices and supported thinking levels |
 | `aiReasoningEffort` | string | no | Reasoning models only: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. Omit it to use the provider default. Values the chosen model does not support return `400 INVALID_PARAMETER` |
 | `targetChapters` | integer | no | 1–10, default `1` (ignored when `chapters` is provided) |
 | `chapters` | array | no | `[{ title?, seed?, targetSentences? }]`, max 10; `targetSentences` 1–100 |
@@ -332,8 +332,9 @@ Filter values, the model catalogue and pagination limits, useful for building UI
 ```
 
 The `languages` array always matches the website's supported language list.
-`defaultModel` is deliberately the cheapest entry; entries with `"premium": true`
-cost several times more and are never selected automatically.
+`defaultModel` is deliberately the long-standing cheap default; entries with
+`"premium": true` are opt-in only (newest-generation or higher-cost models) and
+are never selected automatically.
 
 ---
 

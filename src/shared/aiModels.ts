@@ -45,7 +45,7 @@ export interface AIModelSpec {
 
 /**
  * Order matters: the five long-standing entries come first so the picker looks
- * familiar, and the premium pair is appended so it can be grouped separately.
+ * familiar, and the premium entries are appended so they can be grouped separately.
  *
  * Prices are USD per 1M tokens (standard tier, as published by OpenAI) and exist
  * only for display/validation — the app never computes a bill from them.
@@ -139,6 +139,18 @@ export const AI_MODELS: readonly AIModelSpec[] = [
     inputPricePerMTok: 0.75,
     outputPricePerMTok: 4.5,
   },
+  {
+    id: 'gpt-6-luna',
+    apiModel: 'gpt-6-luna',
+    label: 'GPT-6 Luna',
+    description: 'Newest Luna generation — premium reasoning model',
+    reasoning: true,
+    efforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
+    premium: true,
+    deprecated: false,
+    inputPricePerMTok: 0.1,
+    outputPricePerMTok: 0.5,
+  },
 ] as const;
 
 /**
@@ -147,7 +159,7 @@ export const AI_MODELS: readonly AIModelSpec[] = [
  */
 export const DEFAULT_AI_MODEL = 'gpt-4o-mini';
 
-/** Every selection id the app accepts (7). */
+/** Every selection id the app accepts (8). */
 export const SELECTABLE_MODELS: readonly AIModelSpec[] = AI_MODELS;
 
 /** Kept for the staged wizard; every entry is now valid server-side. */
