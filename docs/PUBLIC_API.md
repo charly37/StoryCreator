@@ -185,8 +185,8 @@ background. The response is `202 Accepted` with a `Location` header and a
 | `aiGuideline` | string | no | Private style guidance (max 2000 chars) |
 | `aiModel` | string | no | `gpt-4o-mini` (default), `gpt-4.1-mini`, `gpt-4o`, `gpt-5-mini`, `gpt-5-mini-high`, `gpt-5.6-luna`, `gpt-5.4-mini`, `gpt-6-luna` — see `/metadata` for the full catalogue with prices and supported thinking levels |
 | `aiReasoningEffort` | string | no | Reasoning models only: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. Omit it to use the provider default. Values the chosen model does not support return `400 INVALID_PARAMETER` |
-| `targetChapters` | integer | no | 1–10, default `1` (ignored when `chapters` is provided) |
-| `chapters` | array | no | `[{ title?, seed?, targetSentences? }]`, max 10; `targetSentences` 1–100 |
+| `targetChapters` | integer | no | 1–20, default `1` (ignored when `chapters` is provided) |
+| `chapters` | array | no | `[{ title?, seed?, targetSentences? }]`, max 20; `targetSentences` 1–100 |
 | `published` | boolean | no | Default `false`. When `true`, the story is published automatically once generation produces content |
 
 **Idempotency**

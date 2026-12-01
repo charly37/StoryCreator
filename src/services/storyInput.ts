@@ -2,7 +2,7 @@
 
 export const MAX_CHARACTERS = 20;
 export const MAX_AI_GUIDELINE_LENGTH = 2000;
-export const MAX_CHAPTERS_PER_STORY = 10;
+export const MAX_CHAPTERS_PER_STORY = 20;
 export const MAX_TARGET_SENTENCES = 100;
 export const DEFAULT_SENTENCES_PER_CHAPTER = 12;
 export const MAX_LABELS = 20;

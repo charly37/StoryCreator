@@ -143,7 +143,7 @@ router.post('/', requireAuth, requireCreatePermission, async (req: Request, res:
     if (!author) return res.status(401).json({ message: 'User not found' });
 
     const rawChapters = Array.isArray(req.body.chapters) ? req.body.chapters : [];
-    const targetChapters = Math.min(Math.max(parseInt(req.body.targetChapters, 10) || 1, 1), 10);
+    const targetChapters = Math.min(Math.max(parseInt(req.body.targetChapters, 10) || 1, 1), MAX_CHAPTERS_PER_STORY);
 
     const chapters = rawChapters.length > 0
       ? rawChapters.map((c: { title?: unknown; seed?: string; targetSentences?: number }) => ({
@@ -249,7 +249,7 @@ router.put('/:id', requireAuth, async (req: Request, res: Response) => {
       story.validationMode = sanitizeValidationMode(req.body.validationMode);
     }
     if (req.body.targetChapters !== undefined) {
-      story.targetChapters = Math.min(Math.max(parseInt(req.body.targetChapters, 10) || 1, 1), 10);
+      story.targetChapters = Math.min(Math.max(parseInt(req.body.targetChapters, 10) || 1, 1), MAX_CHAPTERS_PER_STORY);
     }
 
     // Update chapter metadata (seed + targetSentences) without touching sentence content

@@ -216,7 +216,7 @@ Returns a single story including all sentences.
 | `seed` | no | Story premise used for AI generation |
 | `aiGuideline` | no | Private writing-style guideline reused for generation/regeneration |
 | `characters` | no | Array of `{ name, role, description, appearance }`; blank names are dropped, max 20 |
-| `targetChapters` | no | Planned chapter count (1–10, default 1) |
+| `targetChapters` | no | Planned chapter count (1–20, default 1) |
 | `chapters` | no | Array of `{ title: { lang1, lang2 }, seed, targetSentences }`; defaults to `targetChapters` empty chapters |
 | `generationMode` | no | `quick` (default, one-shot) or `staged` (interactive wizard) |
 | `outlineAiModel` | no | Model used for the outline stage when `generationMode: "staged"` |
@@ -267,7 +267,7 @@ Returns `403` with `code: "CREATOR_ACCESS_REQUIRED"` when the account lacks `can
 
 - `index` is the 0-based insertion point. Omit it (or send a non-number) to append at the end; out-of-range values are clamped to `[0, chapterCount]`.
 - The server splices the chapter into the array, so every following chapter — and its sentences — shifts together; the new chapter starts with no sentences.
-- Returns `400` when the story already has the maximum of 10 chapters.
+- Returns `400` when the story already has the maximum of 20 chapters.
 
 **Response `201`:** The updated story object.
 

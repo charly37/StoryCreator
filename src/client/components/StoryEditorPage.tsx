@@ -34,7 +34,7 @@ interface Character {
 
 const LEVELS = ['beginner', 'intermediate', 'advanced'] as const;
 const DEFAULT_SENTENCES = 12;
-const MAX_CHAPTERS = 10;
+const MAX_CHAPTERS = 20;
 const MAX_CHARACTERS = 20;
 
 const parseLabels = (value: string): string[] => {

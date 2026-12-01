@@ -97,7 +97,7 @@ interface WizardStory {
 
 const LEVELS = ['beginner', 'intermediate', 'advanced'] as const;
 const DEFAULT_SENTENCES = 12;
-const MAX_CHAPTERS = 10;
+const MAX_CHAPTERS = 20;
 const MAX_CHARACTERS = 20;
 const POLL_INTERVAL_MS = 5000;
 

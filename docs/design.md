@@ -89,7 +89,7 @@ External clients
 | `characters` | `[{ name, role, description, appearance }]` | Author-defined cast used to keep AI output consistent |
 | `seed` | String | Story premise used for AI generation (read-only during review); the per-chapter `seed` is likewise an authoring-only premise never shown to readers |
 | `aiGuideline` | String | Optional private writing-style guideline applied to generation and chapter regeneration |
-| `targetChapters` | Number | Planned chapter count (1–10) |
+| `targetChapters` | Number | Planned chapter count (1–20) |
 | `sentenceCount` | Number | Auto-computed pre-save hook |
 | `nativeLanguage` | String | e.g. `"en"`, `"fr"` |
 | `learningLanguage` | String | Must differ from `nativeLanguage` |

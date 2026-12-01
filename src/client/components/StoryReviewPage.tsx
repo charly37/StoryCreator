@@ -62,6 +62,7 @@ interface Story {
 }
 
 const LEVELS = ['beginner', 'intermediate', 'advanced'] as const;
+const MAX_CHAPTERS = 20;
 const MAX_CHARACTERS = 20;
 
 const parseLabels = (value: string): string[] => {
@@ -779,7 +780,7 @@ const StoryReviewPage: React.FC<{ user: AppUser }> = ({ user }) => {
                   size="small"
                   startIcon={<AddIcon />}
                   onClick={() => handleInsertChapter(ci + 1)}
-                  disabled={busy || story.chapters.length >= 10}
+                  disabled={busy || story.chapters.length >= MAX_CHAPTERS}
                 >
                   {t('review.insertChapterBelow')}
                 </Button>
@@ -789,7 +790,7 @@ const StoryReviewPage: React.FC<{ user: AppUser }> = ({ user }) => {
         ))}
 
         {/* Add chapter button */}
-        {story.chapters.length < 10 && (
+        {story.chapters.length < MAX_CHAPTERS && (
           <Box sx={{ display: 'flex', justifyContent: 'center', mb: 3 }}>
             <Button
               variant="outlined"
