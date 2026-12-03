@@ -122,6 +122,9 @@
     "readStory": "Read"
   },
   "reader": {
+    "readTitle": "Read",
+    "languageMode": "Reading language",
+    "both": "Both",
     "showTranslation": "Show translation",
     "hideTranslation": "Hide translation",
     "progress": "Chapter {{chapter}} of {{chapters}} — {{percent}}% of the story",

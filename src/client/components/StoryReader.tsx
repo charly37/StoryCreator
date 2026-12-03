@@ -26,6 +26,12 @@ import { formatSeedPreview } from '../utils/seedPreview';
 import { formatRelativeDate } from '../utils/relativeDate';
 import { cloneStory } from '../utils/cloneStory';
 import { getChapterContext, getChapterStartIndex, getStoryPercent } from '../utils/readingProgress';
+import {
+  readStoredReaderLanguageMode,
+  ReaderLanguageMode,
+  resolveReaderLines,
+  writeStoredReaderLanguageMode,
+} from '../utils/readerLanguageMode';
 import { useTouchInput } from '../utils/useTouchInput';
 import {
   createEpub,
@@ -162,6 +168,11 @@ const StoryReader: React.FC<StoryReaderProps> = ({
   const [currentIndex, setCurrentIndex] = useState(0);
   // tracks which sentences have their translation revealed
   const [revealed, setRevealed] = useState<Set<number>>(new Set());
+  // How the sentence text is displayed: both languages, or one with the other on demand.
+  // Remembered per browser so readers keep their preference across stories.
+  const [languageMode, setLanguageMode] = useState<ReaderLanguageMode>(() =>
+    readStoredReaderLanguageMode()
+  );
   const [cloning, setCloning] = useState(false);
   const [actionError, setActionError] = useState('');
   const [chapterMenuAnchor, setChapterMenuAnchor] = useState<HTMLElement | null>(null);
@@ -246,12 +257,14 @@ const StoryReader: React.FC<StoryReaderProps> = ({
   // Story-level progress (chapter counter + % of the whole story)
   const progressPercent = getStoryPercent(currentIndex, total);
   const chapterContext = getChapterContext(flatSentences, currentIndex, story?.chapters.length ?? 0);
-  // Chapter heading: learning-language title, with the native title revealed on demand
-  const chapterTitleLang2 = sentence?.chapterTitle?.lang2?.trim() ?? '';
-  const chapterTitleLang1 = sentence?.chapterTitle?.lang1?.trim() ?? '';
-  const chapterHeadingTitle = chapterTitleLang2 || chapterTitleLang1;
-  const chapterHeadingTranslation =
-    chapterTitleLang1 && chapterTitleLang1 !== chapterHeadingTitle ? chapterTitleLang1 : '';
+  // Sentence and chapter titles follow the selected display mode. In single-language
+  // modes the other language only appears once the sentence is revealed.
+  const sentenceLines = sentence
+    ? resolveReaderLines(sentence, languageMode, isRevealed)
+    : { primary: '', secondary: '' };
+  const chapterLines = sentence?.chapterTitle
+    ? resolveReaderLines(sentence.chapterTitle, languageMode, isRevealed)
+    : { primary: '', secondary: '' };
 
   // Playback state: the selector swaps the element's src, so only the active render
   // and its URL are needed.
@@ -275,11 +288,21 @@ const StoryReader: React.FC<StoryReaderProps> = ({
   };
 
   const toggleAll = () => {
+    if (languageMode === 'both') return;
     if (allRevealed) {
       setRevealed(new Set());
     } else {
       setRevealed(new Set(flatSentences.map((_, i) => i)));
     }
+  };
+
+  const handleLanguageModeChange = (next: ReaderLanguageMode | null) => {
+    if (!next || next === languageMode) return;
+    setLanguageMode(next);
+    writeStoredReaderLanguageMode(next);
+    // "Revealed" refers to the language that is not selected, so a sentence revealed
+    // in one mode must not silently show the opposite language after switching.
+    setRevealed(new Set());
   };
 
   const handleClone = async () => {
@@ -374,6 +397,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
           setCurrentIndex((i) => Math.min(total - 1, i + 1));
           break;
         case 'ArrowUp':
+          if (languageMode === 'both') break;
           setRevealed((prev) => {
             if (!prev.has(currentIndex)) return prev;
             const next = new Set(prev);
@@ -382,6 +406,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
           });
           break;
         case 'ArrowDown':
+          if (languageMode === 'both') break;
           setRevealed((prev) => {
             if (prev.has(currentIndex)) return prev;
             const next = new Set(prev);
@@ -394,7 +419,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentIndex, total, chapterMenuAnchor]);
+  }, [currentIndex, total, chapterMenuAnchor, languageMode]);
 
   // Touch gestures on the sentence card: swipe left / right moves one sentence,
   // a tap toggles the translation. Mouse input is ignored so desktop behaviour and
@@ -446,7 +471,14 @@ const StoryReader: React.FC<StoryReaderProps> = ({
       }
 
       // Tap: barely any movement, short duration -> toggle the current translation.
-      if (allowTap && absX <= TAP_MAX_PX && absY <= TAP_MAX_PX && elapsed < TAP_MAX_MS) {
+      // Both mode already shows every language, so there is nothing to toggle.
+      if (
+        allowTap &&
+        languageMode !== 'both' &&
+        absX <= TAP_MAX_PX &&
+        absY <= TAP_MAX_PX &&
+        elapsed < TAP_MAX_MS
+      ) {
         setRevealed((prev) => {
           const next = new Set(prev);
           next.has(currentIndex) ? next.delete(currentIndex) : next.add(currentIndex);
@@ -488,7 +520,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [currentIndex, total]);
+  }, [currentIndex, total, languageMode]);
 
   if (loading) {
     return (
@@ -514,6 +546,12 @@ const StoryReader: React.FC<StoryReaderProps> = ({
   }
 
   if (!story) return null;
+
+  const languageModeOptions: Array<{ value: ReaderLanguageMode; label: string }> = [
+    { value: 'both', label: t('reader.both') },
+    { value: 'lang1', label: getLanguageName(story.nativeLanguage) },
+    { value: 'lang2', label: getLanguageName(story.learningLanguage) },
+  ];
 
   return (
     <Box sx={{ pt: 10, pb: 6, bgcolor: 'background.default', minHeight: '100vh' }}>
@@ -685,9 +723,11 @@ const StoryReader: React.FC<StoryReaderProps> = ({
             ) : (
               <Box />
             )}
-            <Button size="small" onClick={toggleAll} startIcon={allRevealed ? <VisibilityOffIcon /> : <VisibilityIcon />}>
-              {allRevealed ? t('reader.hideAll') : t('reader.showAll')}
-            </Button>
+            {languageMode !== 'both' && (
+              <Button size="small" onClick={toggleAll} startIcon={allRevealed ? <VisibilityOffIcon /> : <VisibilityIcon />}>
+                {allRevealed ? t('reader.hideAll') : t('reader.showAll')}
+              </Button>
+            )}
           </Box>
           <LinearProgress variant="determinate" value={progressPercent} sx={{ borderRadius: 2 }} />
           <Menu
@@ -698,8 +738,9 @@ const StoryReader: React.FC<StoryReaderProps> = ({
           >
             {story.chapters.map((chapter, ci) => {
               const startIndex = getChapterStartIndex(flatSentences, ci);
-              const menuChapterTitle =
-                chapter.title?.lang2?.trim() || chapter.title?.lang1?.trim() || '';
+              const menuChapterTitle = chapter.title
+                ? resolveReaderLines(chapter.title, languageMode, false).primary
+                : '';
               const isCurrentChapter = ci + 1 === chapterContext.chapterNumber;
               return (
                 <MenuItem
@@ -825,38 +866,74 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                 <Typography variant="overline" color="primary" sx={{ display: 'block', fontWeight: 700, lineHeight: 1.6 }}>
                   {t('reader.chapterN', { n: sentence.chapterIndex + 1 })}
                 </Typography>
-                {chapterHeadingTitle && (
+                {chapterLines.primary && (
                   <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.4 }}>
-                    {chapterHeadingTitle}
+                    {chapterLines.primary}
                   </Typography>
                 )}
-                {isRevealed && chapterHeadingTranslation && (
+                {chapterLines.secondary && (
                   <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', mt: 0.5 }}>
-                    {chapterHeadingTranslation}
+                    {chapterLines.secondary}
                   </Typography>
                 )}
                 <Divider sx={{ mt: 1, mb: 2 }} />
               </>
             )}
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <Box sx={{ flexGrow: 1 }}>
-                {/* Learning language (lang2) shown prominently */}
-                <Typography variant="body1" sx={{ fontSize: '1.15rem', fontWeight: 600, lineHeight: 1.6, mb: 1.5 }}>
-                  {sentence.lang2}
-                </Typography>
 
-                {/* Native language (lang1) revealed on toggle */}
-                {isRevealed && (
-                  <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', lineHeight: 1.6 }}>
-                    {sentence.lang1}
-                  </Typography>
-                )}
-              </Box>
-              <Tooltip title={isRevealed ? t('reader.hideTranslation') : t('reader.showTranslation')}>
-                <IconButton onClick={() => toggleReveal(currentIndex)} color={isRevealed ? 'primary' : 'default'}>
-                  {isRevealed ? <VisibilityOffIcon /> : <VisibilityIcon />}
-                </IconButton>
-              </Tooltip>
+            {/* Reading controls — mirrors the Listen card header */}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 2 }}>
+              <AutoStoriesIcon sx={{ color: 'primary.main' }} />
+              <Typography variant="subtitle1" sx={{ fontWeight: 600, mr: 'auto' }}>
+                {t('reader.readTitle')}
+              </Typography>
+              {languageMode !== 'both' && (
+                <Tooltip title={isRevealed ? t('reader.hideTranslation') : t('reader.showTranslation')}>
+                  <IconButton onClick={() => toggleReveal(currentIndex)} color={isRevealed ? 'primary' : 'default'}>
+                    {isRevealed ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                  </IconButton>
+                </Tooltip>
+              )}
+            </Box>
+
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={languageMode}
+              onChange={(_event, next: ReaderLanguageMode | null) => handleLanguageModeChange(next)}
+              sx={{ mb: 2, flexWrap: 'wrap' }}
+              aria-label={t('reader.languageMode')}
+            >
+              {languageModeOptions.map((option) => (
+                <ToggleButton
+                  key={option.value}
+                  value={option.value}
+                  sx={{ px: 1.5, textTransform: 'none' }}
+                >
+                  {option.label}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+
+            <Box>
+              {sentenceLines.primary && (
+                <Typography
+                  variant="body1"
+                  sx={{
+                    fontSize: '1.15rem',
+                    fontWeight: 600,
+                    lineHeight: 1.6,
+                    mb: sentenceLines.secondary ? 1.5 : 0,
+                  }}
+                >
+                  {sentenceLines.primary}
+                </Typography>
+              )}
+
+              {sentenceLines.secondary && (
+                <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', lineHeight: 1.6 }}>
+                  {sentenceLines.secondary}
+                </Typography>
+              )}
             </Box>
           </Paper>
         )}
@@ -911,10 +988,12 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                 <SwipeIcon sx={{ fontSize: 18 }} />
                 <Typography variant="caption">{t('reader.swipeSentenceNav')}</Typography>
               </Box>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <TouchAppIcon sx={{ fontSize: 18 }} />
-                <Typography variant="caption">{t('reader.tapTranslation')}</Typography>
-              </Box>
+              {languageMode !== 'both' && (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                  <TouchAppIcon sx={{ fontSize: 18 }} />
+                  <Typography variant="caption">{t('reader.tapTranslation')}</Typography>
+                </Box>
+              )}
             </>
           ) : (
             <>
@@ -924,11 +1003,13 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                 <Kbd>→</Kbd>
                 <Typography variant="caption">{t('reader.kbSentenceNav')}</Typography>
               </Box>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <Kbd>↑</Kbd>
-                <Kbd>↓</Kbd>
-                <Typography variant="caption">{t('reader.kbTranslation')}</Typography>
-              </Box>
+              {languageMode !== 'both' && (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                  <Kbd>↑</Kbd>
+                  <Kbd>↓</Kbd>
+                  <Typography variant="caption">{t('reader.kbTranslation')}</Typography>
+                </Box>
+              )}
             </>
           )}
         </Box>

@@ -19,8 +19,9 @@ External clients
 ### 1. **Bilingual Stories**
 - Every story has a title and an ordered list of sentences in two languages (`lang1` and `lang2`).
 - `lang1` is the author's native language; `lang2` is the language being learned.
-- Readers can toggle between languages sentence-by-sentence while reading.
-- The reader also supports keyboard navigation: `←` / `→` move between sentences and `↑` / `↓` hide / reveal the native translation, mirroring the on-screen buttons. A caption under the navigation row advertises the shortcuts (hidden on small screens).
+- Readers choose a display mode in the sentence card — **Both**, **Language 1** (native), or **Language 2** (learning) — mirroring the audio player's selector. The default is Language 2 and the choice is remembered per browser (`localStorage`).
+- In single-language modes the eye button, `↑` / `↓`, tap, and "Show all translations" reveal the other language sentence-by-sentence; **Both** shows both lines at once and hides those reveal controls.
+- The reader also supports keyboard navigation: `←` / `→` move between sentences and `↑` / `↓` hide / reveal the other language, mirroring the on-screen buttons. A caption under the navigation row advertises the shortcuts (hidden on small screens).
 
 ### 2. **Story Lifecycle**
 - Stories are created as drafts (`published: false`) and only visible to their author.
@@ -188,8 +189,8 @@ src/client/
     StoryReviewPage.tsx — AI review (chapter/story regenerate, publish/unpublish)
     StoryPreviewPage.tsx — Pre-publish preview (wraps StoryReader)
     StoryReadPage.tsx   — Bilingual reading view (wraps StoryReader)
-    StoryReader.tsx     — Shared reader UI: sentence nav, keyboard shortcuts,
-                          translation toggles, chapter jumps, progress
+    StoryReader.tsx     — Shared reader UI: sentence nav, language display modes,
+                          keyboard shortcuts, translation toggles, chapter jumps, progress
     LoginPage.tsx
     RegisterPage.tsx
     ProfilePage.tsx     — Account details (username, email, member since, creator access)
@@ -198,6 +199,8 @@ src/client/
     AboutPage.tsx       — About (project story, GitHub link, creator-access note)
   utils/
     languages.ts     — Supported language list
+    readerLanguageMode.ts — Reader display mode (Both / Language 1 / Language 2),
+                          localStorage preference, primary/secondary line resolution
 ```
 
 ### Responsive / mobile conventions
@@ -222,7 +225,8 @@ JS-driven layout switches. Breakpoints are MUI defaults: `sm` (600 px) and `md` 
   allowed media query is `useTouchInput()` (`src/client/utils/useTouchInput.ts`, `(any-pointer: coarse)`).
   `StoryReader` uses it to offer gestures on phones/tablets and keyboard hints on desktop: a horizontal
   swipe ≥ 50 px (1.5:1 axis dominance, < 800 ms) changes sentence, a tap (≤ 10 px, < 400 ms) toggles the
-  translation. Mouse input, the arrow keys and the Previous/Next buttons are unaffected.
+  translation in single-language modes (**Both** already shows every language, so tapping does nothing).
+  Mouse input, the arrow keys and the Previous/Next buttons are unaffected.
 - **Gesture surface**: the sentence card sets `touchAction: 'pan-y pinch-zoom'`. Without it Android claims
   every horizontal drag for scrolling and fires `pointercancel`, so `pointerup` never arrives and swipes
   are silently dropped. Gestures still never call `preventDefault`, so vertical scrolling and pinch-zoom
