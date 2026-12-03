@@ -860,26 +860,6 @@ const StoryReader: React.FC<StoryReaderProps> = ({
               touchAction: 'pan-y pinch-zoom',
             }}
           >
-            {/* Chapter heading shown at the first sentence of each chapter */}
-            {sentence.isFirstInChapter && (
-              <>
-                <Typography variant="overline" color="primary" sx={{ display: 'block', fontWeight: 700, lineHeight: 1.6 }}>
-                  {t('reader.chapterN', { n: sentence.chapterIndex + 1 })}
-                </Typography>
-                {chapterLines.primary && (
-                  <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.4 }}>
-                    {chapterLines.primary}
-                  </Typography>
-                )}
-                {chapterLines.secondary && (
-                  <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', mt: 0.5 }}>
-                    {chapterLines.secondary}
-                  </Typography>
-                )}
-                <Divider sx={{ mt: 1, mb: 2 }} />
-              </>
-            )}
-
             {/* Reading controls — mirrors the Listen card header */}
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 2 }}>
               <AutoStoriesIcon sx={{ color: 'primary.main' }} />
@@ -913,6 +893,27 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                 </ToggleButton>
               ))}
             </ToggleButtonGroup>
+
+            {/* Chapter heading shown at the first sentence of each chapter. It sits
+                below the controls so the reading UI stays in the same place at breaks. */}
+            {sentence.isFirstInChapter && (
+              <>
+                <Typography variant="overline" color="primary" sx={{ display: 'block', fontWeight: 700, lineHeight: 1.6 }}>
+                  {t('reader.chapterN', { n: sentence.chapterIndex + 1 })}
+                </Typography>
+                {chapterLines.primary && (
+                  <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.4 }}>
+                    {chapterLines.primary}
+                  </Typography>
+                )}
+                {chapterLines.secondary && (
+                  <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic', mt: 0.5 }}>
+                    {chapterLines.secondary}
+                  </Typography>
+                )}
+                <Divider sx={{ mt: 1, mb: 2 }} />
+              </>
+            )}
 
             <Box>
               {sentenceLines.primary && (
