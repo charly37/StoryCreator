@@ -29,6 +29,7 @@ flowchart LR
 | `src/routes/tts.ts` | `POST /api/tts-requests`, `GET /api/tts-requests?storyIds=…` |
 | `src/routes/storyAudio.ts` | `GET /api/stories/:id/audio`, `GET /api/stories/:id/audio/:variant` |
 | `TtsWorker/TtsWorker.py` | Claim loop, synthesis, render orchestration |
+| `TtsWorker/logging_setup.py` | Console handler: timestamp, padded level, optional colour |
 | `TtsWorker/tts_provider.py` | ElevenLabs + fake provider |
 | `TtsWorker/audio_render.py` | LUFS normalization and clip concatenation (pydub) |
 | `TtsWorker/voices.py` | Voice catalog (one voice per language) |
@@ -128,7 +129,17 @@ which is handy for testing.
 | `TTS_RETRY_BACKOFF_SECONDS` | no | `30` | Base delay before retrying a transient provider error; doubles per attempt, capped at 300 s. `0` disables automatic retries |
 | `TTS_API_DELAY` | no | `0.5` | Seconds between provider calls |
 | `POLL_INTERVAL` | no | `5` | Seconds to wait when the queue is empty |
-| `LOG_LEVEL` | no | `info` | Accepts pino-style or Python-style names. `pymongo`/`elevenlabs`/`httpx` are pinned to WARNING so `debug` does not dump driver traffic |
+| `LOG_LEVEL` | no | `info` | Accepts pino-style or Python-style names; `--log-level` overrides it. `pymongo`/`elevenlabs`/`httpx`/`urllib3` are pinned to WARNING so `debug` does not dump driver traffic |
+| `TTS_LOG_COLOR` | no | auto | `always` \| `never`; defaults to colour only on an interactive terminal (`NO_COLOR` also disables it) |
+
+Console output is one record per line and UTC with milliseconds, so it correlates with the
+Node app and VictoriaLogs. `TtsWorker/logging_setup.py` owns the handler and is configured
+from `main()` after the flags are parsed, which is why `--log-level` now works:
+
+```
+2026-12-05T13:59:35.123Z INFO     tts-worker Watching ttsrequests from /app/audio (poll 5.0s, max attempts 3, retry backoff 30s)
+2026-12-05T13:59:41.907Z WARNING  tts-worker Request 6b13... hit provider_unavailable on attempt 1/3; retrying in 30s
+```
 
 ---
 
@@ -155,13 +166,13 @@ TTS_FAKE_ERROR=invalid python -u TtsWorker/TtsWorker.py --once   # fails immedia
 Output:
 
 ```
-INFO Using fake TTS provider (silence; no credits consumed)
-INFO Watching ttsrequests from /workspace/StoryCreator/audio (poll 5.0s, max attempts 3, retry backoff 30s)
-INFO Claimed request 6731...: story 6730... (lang1), attempt 1
-INFO Synthesizing 40 sentence(s) for story 6730... (lang1, language=fr, voice=ICk609TItINMseDpChFt)
-INFO Clips ready for story 6730... (lang1): 40 synthesized, 0 reused
-INFO Rendered lang1 for story 6730... (312.4s, 5012233 bytes)
-INFO Waiting for lang2 before composing the bilingual render of story 6730...
+2026-12-05T13:59:35.123Z INFO     tts-worker Using fake TTS provider (silence; no credits consumed)
+2026-12-05T13:59:35.124Z INFO     tts-worker Watching ttsrequests from /workspace/StoryCreator/audio (poll 5.0s, max attempts 3, retry backoff 30s)
+2026-12-05T13:59:35.130Z INFO     tts-worker Claimed request 6731...: story 6730... (lang1), attempt 1
+2026-12-05T13:59:35.131Z INFO     tts-worker Synthesizing 40 sentence(s) for story 6730... (lang1, language=fr, voice=ICk609TItINMseDpChFt)
+2026-12-05T13:59:41.555Z INFO     tts-worker Clips ready for story 6730... (lang1): 40 synthesized, 0 reused
+2026-12-05T13:59:44.902Z INFO     tts-worker Rendered lang1 for story 6730... (312.4s, 5012233 bytes)
+2026-12-05T13:59:44.903Z INFO     tts-worker Waiting for lang2 before composing the bilingual render of story 6730...
 ```
 
 Useful flags:
@@ -171,7 +182,7 @@ Useful flags:
 | `--once` | Drain the queue then exit |
 | `--dry-run` | List queued work; synthesize nothing, write nothing |
 | `--force` | Re-synthesize clips that already exist |
-| `--audio-dir`, `--poll-interval`, `--max-attempts`, `--api-delay`, `--retry-backoff` | Override the env vars |
+| `--audio-dir`, `--poll-interval`, `--max-attempts`, `--api-delay`, `--retry-backoff`, `--log-level` | Override the env vars |
 
 Inspect state:
 

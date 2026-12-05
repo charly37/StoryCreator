@@ -34,6 +34,8 @@ Environment:
                          (default: 30; doubles per attempt, capped at 300; 0 disables)
   POLL_INTERVAL          Seconds to wait when the queue is empty (default: 5)
   LOG_LEVEL              debug | info | warn | error | ... (default: INFO)
+  TTS_LOG_COLOR          always | never (default: colour only on an interactive terminal;
+                         NO_COLOR also disables it)
 
 Failures are recorded on the request document as `errorCode` (a stable code the UI
 translates), `error` (one-line summary) and `errorDetail` (sanitised provider response,
@@ -71,6 +73,7 @@ from audio_render import (
     cleanup_stale_render_temps,
     speech_segments,
 )
+from logging_setup import configure_logging
 from tts_provider import FakeProvider, TtsError, build_provider
 from voices import voice_for
 
@@ -86,35 +89,7 @@ REQUESTS = "ttsrequests"
 RENDERS = "ttsrenders"
 STORIES = "stories"
 
-LOG_LEVEL_ALIASES = {
-    "TRACE": "DEBUG",
-    "DEBUG": "DEBUG",
-    "INFO": "INFO",
-    "WARN": "WARNING",
-    "WARNING": "WARNING",
-    "ERROR": "ERROR",
-    "FATAL": "CRITICAL",
-    "SILENT": "CRITICAL",
-}
-
-
-def _log_level() -> int:
-    raw = os.environ.get("LOG_LEVEL", "INFO").upper()
-    return getattr(logging, LOG_LEVEL_ALIASES.get(raw, "INFO"))
-
-
-logging.basicConfig(
-    level=_log_level(),
-    stream=sys.stdout,
-    format="%(levelname)s %(message)s",
-)
 log = logging.getLogger("tts-worker")
-
-# The SDKs log every connection, heartbeat and command reply at DEBUG, which buries
-# our own records and dumps whole story documents into the log. Keep them at WARNING
-# regardless of LOG_LEVEL.
-for _noisy in ("pymongo", "elevenlabs", "httpx", "urllib3"):
-    logging.getLogger(_noisy).setLevel(max(logging.WARNING, _log_level()))
 
 
 def _one_line(text: Any, limit: int = 500) -> str:
@@ -849,6 +824,8 @@ def run(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    # Configured after parsing so `--log-level` and `LOG_LEVEL` both take effect.
+    configure_logging(args.log_level)
     try:
         return run(args)
     except KeyboardInterrupt:
