@@ -40,8 +40,26 @@ export interface ITtsRequest extends Document {
   requestedBy: Types.ObjectId;
   /** Incremented on every claim; a request fails once it reaches the worker's limit. */
   attempts: number;
-  /** Last failure message; empty while queued. */
+  /** Last failure message; empty while queued or after a successful run. */
   error: string;
+  /**
+   * Machine-readable failure code the UI translates (`quota_exceeded`, `max_attempts`, …).
+   * Empty unless the request has failed at least once.
+   */
+  errorCode: string;
+  /**
+   * Sanitised provider diagnostics kept for investigations (`mongosh`, support).
+   * Deliberately never serialized by the API.
+   */
+  errorDetail: string;
+  /** When the request reached its terminal `failed` state. */
+  failedAt?: Date;
+  /** Transient failure: the worker will not claim the request again before this time. */
+  nextAttemptAt?: Date;
+  /** Zero-based chapter of the sentence that failed, when known. */
+  failedChapterIndex?: number;
+  /** Zero-based sentence index within that chapter, when known. */
+  failedSentenceIndex?: number;
   /** sha256 over both language tracks — identifies one version of the story text. */
   storyHash: string;
   /** Per-sentence clip manifest, filled in during synthesis. */
@@ -102,6 +120,30 @@ const ttsRequestSchema = new Schema<ITtsRequest>(
     error: {
       type: String,
       default: '',
+    },
+    errorCode: {
+      type: String,
+      default: '',
+    },
+    errorDetail: {
+      type: String,
+      default: '',
+    },
+    failedAt: {
+      type: Date,
+      default: undefined,
+    },
+    nextAttemptAt: {
+      type: Date,
+      default: undefined,
+    },
+    failedChapterIndex: {
+      type: Number,
+      default: undefined,
+    },
+    failedSentenceIndex: {
+      type: Number,
+      default: undefined,
     },
     storyHash: {
       type: String,

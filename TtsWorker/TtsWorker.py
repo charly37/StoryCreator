@@ -29,8 +29,20 @@ Environment:
   TTS_VOICE              Override the voice ID for every language
   TTS_SPEED              Provider speech speed (default: 0.75)
   TTS_MAX_ATTEMPTS       Attempts before a request is marked failed (default: 3)
+  TTS_RETRY_BACKOFF_SECONDS
+                         Base delay before retrying a transient provider error
+                         (default: 30; doubles per attempt, capped at 300; 0 disables)
   POLL_INTERVAL          Seconds to wait when the queue is empty (default: 5)
   LOG_LEVEL              debug | info | warn | error | ... (default: INFO)
+
+Failures are recorded on the request document as `errorCode` (a stable code the UI
+translates), `error` (one-line summary) and `errorDetail` (sanitised provider response,
+kept for operators and never returned by the API), together with the phase, the
+sentence that failed and a `failedAt` timestamp. Transient provider errors (timeouts,
+rate limits, 5xx) are retried with an exponential backoff up to `TTS_MAX_ATTEMPTS`;
+permanent ones (bad key, invalid request, quota exhausted) fail immediately. Quota
+exhaustion is deliberately not retried — only the account owner can add credits — so
+the author sees the failure and re-requests the audio once the quota is restored.
 
 CLI flags mirror the environment variables and take precedence.
 """
@@ -44,7 +56,7 @@ import os
 import signal
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -59,14 +71,15 @@ from audio_render import (
     cleanup_stale_render_temps,
     speech_segments,
 )
-from tts_provider import FakeProvider, QuotaExceededError, TtsError, build_provider
+from tts_provider import FakeProvider, TtsError, build_provider
 from voices import voice_for
 
 DEFAULT_POLL_INTERVAL = 5.0
 DEFAULT_MAX_ATTEMPTS = 3
 DEFAULT_API_DELAY = 0.5
+DEFAULT_RETRY_BACKOFF = 30.0
+MAX_RETRY_BACKOFF = 300.0
 PROGRESS_EVERY = 5
-QUOTA_PAUSE_SECONDS = 900.0
 MAX_RECONCILE_PER_RUN = 20
 
 REQUESTS = "ttsrequests"
@@ -145,6 +158,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=float(os.environ.get("TTS_API_DELAY", DEFAULT_API_DELAY)),
         help="Seconds between provider calls (rate limiting)",
     )
+    parser.add_argument(
+        "--retry-backoff",
+        type=float,
+        default=float(os.environ.get("TTS_RETRY_BACKOFF_SECONDS", DEFAULT_RETRY_BACKOFF)),
+        help=(
+            "Base seconds before retrying a transient provider error; doubles per attempt "
+            "up to 300s. 0 disables automatic retries."
+        ),
+    )
     parser.add_argument("--once", action="store_true", help="Drain the queue, then exit")
     parser.add_argument(
         "--dry-run",
@@ -172,7 +194,6 @@ class Context:
         self.renders: Collection = db[RENDERS]
         self.stories: Collection = db[STORIES]
         self.stopping = False
-        self.paused_until = 0.0
 
 
 # ── queue ────────────────────────────────────────────────────────────────────
@@ -198,7 +219,15 @@ def bootstrap(ctx: Context) -> None:
 
     failed = ctx.requests.update_many(
         {"status": "queued", "attempts": {"$gte": ctx.args.max_attempts}},
-        {"$set": {"status": "failed", "error": "Max attempts reached without completing"}},
+        {
+            "$set": {
+                "status": "failed",
+                "error": "Max attempts reached without completing",
+                "errorCode": "max_attempts",
+                "failedAt": _now(),
+                "finishedAt": _now(),
+            }
+        },
     )
     if failed.modified_count:
         log.warning("Marked %d request(s) failed after %d attempts", failed.modified_count, ctx.args.max_attempts)
@@ -208,33 +237,78 @@ def claim(ctx: Context) -> dict | None:
     return ctx.requests.find_one_and_update(
         {
             "status": "queued",
-            # `$lt` alone would never match a document with no attempts field.
-            "$or": [{"attempts": {"$lt": ctx.args.max_attempts}}, {"attempts": {"$exists": False}}],
+            "$and": [
+                # `$lt` alone would never match a document with no attempts field.
+                {"$or": [{"attempts": {"$lt": ctx.args.max_attempts}}, {"attempts": {"$exists": False}}]},
+                # A transient failure schedules the next attempt; until then it is invisible.
+                {"$or": [{"nextAttemptAt": None}, {"nextAttemptAt": {"$lte": _now()}}]},
+            ],
         },
         {
-            "$set": {"status": "processing", "phase": "synthesize", "startedAt": _now(), "error": ""},
+            "$set": {"status": "processing", "phase": "synthesize", "startedAt": _now()},
             "$inc": {"attempts": 1},
+            "$unset": {"nextAttemptAt": ""},
         },
         sort=[("requestedAt", 1)],
         return_document=ReturnDocument.AFTER,
     )
 
 
-def requeue_after_quota(ctx: Context, request: dict) -> None:
-    # The attempt was consumed at claim time; quota is not this job's fault.
-    ctx.requests.update_one(
-        {"_id": request["_id"]},
+def _error_context(error: BaseException) -> dict[str, Any]:
+    context = getattr(error, "context", None)
+    return context if isinstance(context, dict) else {}
+
+
+def _failure_fields(error: BaseException) -> dict[str, Any]:
+    """Fields shared by a retry and a terminal failure, so the UI can explain either."""
+    context = _error_context(error)
+    fields: dict[str, Any] = {
+        "error": _one_line(error, 300),
+        "errorCode": getattr(error, "code", "unknown"),
+        "errorDetail": _one_line(getattr(error, "detail", "") or error, 2000),
+    }
+    if "chapterIndex" in context:
+        fields["failedChapterIndex"] = context["chapterIndex"]
+    if "sentenceIndex" in context:
+        fields["failedSentenceIndex"] = context["sentenceIndex"]
+    return fields
+
+
+def retry_delay(attempt: int, base: float) -> float:
+    """Exponential backoff for a transient provider error: base, 2x, 4x… capped at 300s."""
+    return min(MAX_RETRY_BACKOFF, base * (2 ** max(0, attempt - 1)))
+
+
+def requeue_for_retry(ctx: Context, request: dict, error: TtsError, retry_in: float) -> None:
+    """Put a transiently failed request back on the queue, keeping its attempt count."""
+    context = _error_context(error)
+    phase = context.get("phase") or "synthesize"
+    fields = _failure_fields(error)
+    fields.update(
         {
-            "$set": {"status": "queued", "phase": "synthesize", "error": "QUOTA_EXCEEDED"},
-            "$inc": {"attempts": -1},
-        },
+            "status": "queued",
+            "phase": phase,
+            "nextAttemptAt": _now() + timedelta(seconds=max(0.0, retry_in)),
+        }
     )
+    ctx.requests.update_one({"_id": request["_id"]}, {"$set": fields})
 
 
-def fail(ctx: Context, request: dict, message: str) -> None:
+def fail(ctx: Context, request: dict, error: BaseException, *, phase: str = "synthesize") -> None:
+    """Terminal failure: record the code, explanation and where it happened."""
+    context = _error_context(error)
+    fields = _failure_fields(error)
+    fields.update(
+        {
+            "status": "failed",
+            "phase": context.get("phase") or phase,
+            "failedAt": _now(),
+            "finishedAt": _now(),
+        }
+    )
     ctx.requests.update_one(
         {"_id": request["_id"]},
-        {"$set": {"status": "failed", "error": _one_line(message), "finishedAt": _now()}},
+        {"$set": fields, "$unset": {"nextAttemptAt": ""}},
     )
 
 
@@ -285,7 +359,11 @@ def synthesize_clips(ctx: Context, request: dict, story: dict) -> list[dict]:
     lang = request["lang"]
     sentences = sentences_for(story, lang)
     if not sentences:
-        raise TtsError(f"Story has no {lang} sentences")
+        raise TtsError(
+            f"Story has no {lang} sentences",
+            code="no_sentences",
+            detail=f"Story {request['storyId']} has no text for {lang}",
+        )
 
     language = language_code(story, lang)
     voice_id = voice_for(language, os.environ.get("TTS_VOICE") or None)
@@ -309,9 +387,35 @@ def synthesize_clips(ctx: Context, request: dict, story: dict) -> list[dict]:
         key = clip_key(voice_id, sentence["text"])
         path = ctx.audio_dir / key
         if ctx.args.force or not path.exists():
-            audio = ctx.provider.synthesize(sentence["text"], language, voice_id)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(audio)
+            try:
+                audio = ctx.provider.synthesize(sentence["text"], language, voice_id)
+            except TtsError as exc:
+                # Keep enough context for the operator to find the failing sentence.
+                exc.context.update(
+                    {
+                        "phase": "synthesize",
+                        "chapterIndex": sentence["chapterIndex"],
+                        "sentenceIndex": sentence["sentenceIndex"],
+                    }
+                )
+                raise
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(audio)
+            except OSError as exc:
+                error = TtsError(
+                    f"Could not write the audio clip to {path.parent}",
+                    code="audio_path_unwritable",
+                    detail=_one_line(exc),
+                )
+                error.context.update(
+                    {
+                        "phase": "synthesize",
+                        "chapterIndex": sentence["chapterIndex"],
+                        "sentenceIndex": sentence["sentenceIndex"],
+                    }
+                )
+                raise error from exc
             created += 1
             if not isinstance(ctx.provider, FakeProvider) and ctx.args.api_delay > 0:
                 time.sleep(ctx.args.api_delay)
@@ -509,7 +613,15 @@ def process_request(ctx: Context, request: dict) -> None:
         {"chapters": 1, "nativeLanguage": 1, "learningLanguage": 1, "title": 1},
     )
     if not story:
-        fail(ctx, request, "Story not found")
+        fail(
+            ctx,
+            request,
+            TtsError(
+                "Story not found",
+                code="story_not_found",
+                detail=f"Story {request['storyId']} was deleted before its audio was generated",
+            ),
+        )
         return
 
     story_hash_value = story_hash(story)
@@ -522,17 +634,38 @@ def process_request(ctx: Context, request: dict) -> None:
     request = {**request, "clips": clips, "storyHash": story_hash_value}
 
     segments = speech_segments(clips, request["lang"])
-    write_render(
-        ctx,
-        request,
-        story_hash_value,
-        request["lang"],
-        [{**segment, "path": ctx.audio_dir / segment["key"]} for segment in segments],
-    )
+    try:
+        write_render(
+            ctx,
+            request,
+            story_hash_value,
+            request["lang"],
+            [{**segment, "path": ctx.audio_dir / segment["key"]} for segment in segments],
+        )
+    except TtsError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - pydub/ffmpeg raise many shapes
+        error = TtsError(
+            "Could not assemble the audio file",
+            code="render_failed",
+            detail=_one_line(exc),
+        )
+        error.context["phase"] = "render"
+        raise error from exc
 
+    # Success clears every trace of a previous failure, including a retried one.
     ctx.requests.update_one(
         {"_id": request["_id"]},
-        {"$set": {"status": "done", "phase": "done", "finishedAt": _now(), "error": ""}},
+        {
+            "$set": {"status": "done", "phase": "done", "finishedAt": _now(), "error": "", "errorCode": ""},
+            "$unset": {
+                "errorDetail": "",
+                "nextAttemptAt": "",
+                "failedAt": "",
+                "failedChapterIndex": "",
+                "failedSentenceIndex": "",
+            },
+        },
     )
 
     maybe_compose_bilingual(ctx, request, story_hash_value)
@@ -561,23 +694,44 @@ def run_once(ctx: Context) -> int:
             {
                 "$set": {"status": "queued", "phase": "synthesize", "error": "INTERRUPTED"},
                 "$inc": {"attempts": -1},
+                "$unset": {"nextAttemptAt": ""},
             },
         )
         log.warning("Request %s requeued after a shutdown signal", request["_id"])
-    except QuotaExceededError as exc:
-        requeue_after_quota(ctx, request)
-        ctx.paused_until = time.monotonic() + QUOTA_PAUSE_SECONDS
-        log.error(
-            "%s — requeued request %s and pausing for %.0fs",
-            exc,
-            request["_id"],
-            QUOTA_PAUSE_SECONDS,
-        )
     except TtsError as exc:
-        fail(ctx, request, str(exc))
-        log.error("Request %s failed: %s", request["_id"], _one_line(exc))
+        attempts = request.get("attempts", 0)
+        if exc.retryable and attempts < ctx.args.max_attempts and ctx.args.retry_backoff > 0:
+            delay = retry_delay(attempts, ctx.args.retry_backoff)
+            requeue_for_retry(ctx, request, exc, delay)
+            log.warning(
+                "Request %s hit %s on attempt %d/%d; retrying in %.0fs: %s",
+                request["_id"],
+                exc.code,
+                attempts,
+                ctx.args.max_attempts,
+                delay,
+                _one_line(exc),
+            )
+        else:
+            if exc.retryable:
+                error = TtsError(
+                    f"Gave up after {attempts} attempt(s): {_one_line(exc, 200)}",
+                    code="max_attempts",
+                    detail=getattr(exc, "detail", "") or str(exc),
+                )
+                error.context = _error_context(exc)
+                exc = error
+            fail(ctx, request, exc)
+            log.error(
+                "Request %s failed (%s, attempt %d/%d): %s",
+                request["_id"],
+                exc.code,
+                attempts,
+                ctx.args.max_attempts,
+                _one_line(exc),
+            )
     except Exception as exc:  # noqa: BLE001 - keep the worker alive
-        fail(ctx, request, str(exc))
+        fail(ctx, request, TtsError(str(exc), code="unknown", detail=_one_line(exc)))
         log.exception("Unexpected failure on request %s: %s", request["_id"], _one_line(exc))
     return 1
 
@@ -613,7 +767,9 @@ def ensure_audio_dir(path: Path) -> None:
     except OSError as exc:
         raise TtsError(
             f"AUDIO_PATH {path} is not writable by uid {os.getuid()}: {exc}. "
-            "On the node run: sudo mkdir -p <path> && sudo chown -R 1000:1000 <path>"
+            "On the node run: sudo mkdir -p <path> && sudo chown -R 1000:1000 <path>",
+            code="audio_path_unwritable",
+            detail=_one_line(exc),
         ) from exc
 
 
@@ -624,16 +780,13 @@ def connect(mongo_uri: str) -> tuple[MongoClient, Database]:
         raise TtsError(
             "MONGODB_URI is not a MongoDB connection string (expected mongodb:// or "
             "mongodb+srv://). Check that the secret key named 'mongodb-uri' holds the "
-            "Atlas URI and not another credential."
+            "Atlas URI and not another credential.",
+            code="invalid_mongo_uri",
         )
 
     client: MongoClient = MongoClient(mongo_uri, serverSelectionTimeoutMS=10_000)
     client.admin.command("ping")
     return client, client.get_default_database()
-
-
-def still_paused(ctx: Context) -> bool:
-    return time.monotonic() < ctx.paused_until
 
 
 def run(args: argparse.Namespace) -> int:
@@ -665,11 +818,12 @@ def run(args: argparse.Namespace) -> int:
         bootstrap(ctx)
         reconcile_renders(ctx)
         log.info(
-            "Watching %s from %s (poll %.1fs, max attempts %d)",
+            "Watching %s from %s (poll %.1fs, max attempts %d, retry backoff %.0fs)",
             REQUESTS,
             audio_dir.resolve(),
             args.poll_interval,
             args.max_attempts,
+            args.retry_backoff,
         )
 
         def _request_stop(signum: int, _frame: Any) -> None:
@@ -680,13 +834,6 @@ def run(args: argparse.Namespace) -> int:
         signal.signal(signal.SIGINT, _request_stop)
 
         while not ctx.stopping:
-            if still_paused(ctx):
-                if args.once:
-                    log.warning("Quota pause is active; exiting because --once was requested")
-                    break
-                time.sleep(min(1.0, max(0.0, ctx.paused_until - time.monotonic())))
-                continue
-
             processed = run_once(ctx)
             if args.once and processed == 0:
                 break

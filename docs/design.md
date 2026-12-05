@@ -145,7 +145,12 @@ Text-to-speech queue. One document per `(story, lang)` pair; the collection **is
 | `phase` | Enum | `synthesize` \| `render` \| `done` |
 | `requestedBy` | ObjectId → User | Indexed |
 | `attempts` | Number | Incremented on every claim; capped by `TTS_MAX_ATTEMPTS` |
-| `error` | String | Empty while queued |
+| `error` | String | One-line failure summary; empty while queued or after success |
+| `errorCode` | String | Machine-readable failure code the UI translates (`quota_exceeded`, `max_attempts`, …) |
+| `errorDetail` | String | Sanitised provider diagnostics for operators; **never** serialized by the API |
+| `failedAt` | Date | When the request reached its terminal `failed` state |
+| `nextAttemptAt` | Date | Transient failure: the worker will not claim the request before this time |
+| `failedChapterIndex` / `failedSentenceIndex` | Number | Where the failing sentence lives, when known |
 | `storyHash` | String | sha256 over both language tracks, written at claim time |
 | `clips` | `[{ chapterIndex, sentenceIndex, key }]` | Per-sentence manifest of content-addressed clips |
 | `progress` | `{ done, total }` | Sentences synthesized so far |

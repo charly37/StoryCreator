@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Box, Container, Typography, Paper, Button, Chip, CircularProgress,
-  Alert, LinearProgress, IconButton, Tooltip, Divider, Menu, MenuItem,
+  Alert, AlertTitle, LinearProgress, IconButton, Tooltip, Divider, Menu, MenuItem,
   ToggleButton, ToggleButtonGroup, Dialog, DialogTitle, DialogContent,
   DialogActions, FormControl, InputLabel, Select,
 } from '@mui/material';
@@ -51,8 +51,10 @@ import {
 } from '../utils/storyAudio';
 import {
   fetchTtsRequests,
+  groupAudioFailures,
   summarizeStoryAudio,
   TtsRequestStatus,
+  TtsRequestSummary,
 } from '../utils/ttsRequests';
 
 export interface Sentence {
@@ -180,6 +182,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
   const [audioVariants, setAudioVariants] = useState<StoryAudioVariant[]>([]);
   const [audioVariant, setAudioVariant] = useState<TtsVariant | null>(null);
   const [audioStatus, setAudioStatus] = useState<TtsRequestStatus | null>(null);
+  const [audioRequests, setAudioRequests] = useState<TtsRequestSummary[]>([]);
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState<'epub' | 'pdf'>('epub');
   const [exportEdition, setExportEdition] = useState<StoryExportEdition>('bilingual');
@@ -205,6 +208,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
       fetchStoryAudio(storyId),
       fetchTtsRequests([storyId]),
     ]);
+    setAudioRequests(requests.data);
     setAudioStatus(summarizeStoryAudio(requests.data));
     if (audio.ok && audio.variants.length > 0) {
       setAudioVariants(audio.variants);
@@ -269,6 +273,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
   // Playback state: the selector swaps the element's src, so only the active render
   // and its URL are needed.
   const activeAudio = audioVariants.find((item) => item.variant === audioVariant) ?? null;
+  const audioFailureGroups = groupAudioFailures(audioRequests);
   const audioSrc = activeAudio?.url ?? '';
   const audioVariantLabel = (variant: TtsVariant) =>
     variant === 'bilingual'
@@ -843,6 +848,20 @@ const StoryReader: React.FC<StoryReaderProps> = ({
               variant="outlined"
             />
           </Box>
+        )}
+
+        {/* A failed request is the requester's own (the API filters by owner). */}
+        {audioFailureGroups.length > 0 && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            <AlertTitle>{t('audio.errorTitle')}</AlertTitle>
+            {audioFailureGroups.map((failure) => (
+              <Typography key={failure.code} variant="body2">
+                {failure.languages.map((lang) => t(`audio.lang.${lang}`)).join(' + ')}
+                {' — '}
+                {t(`audio.errorHint.${failure.code}`)}
+              </Typography>
+            ))}
+          </Alert>
         )}
 
         {/* Sentence card */}

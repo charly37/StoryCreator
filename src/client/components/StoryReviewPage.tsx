@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Box, Container, Typography, Paper, Button, CircularProgress,
-  Alert, TextField, IconButton, Tooltip, Divider, Snackbar, Chip,
+  Alert, AlertTitle, TextField, IconButton, Tooltip, Divider, Snackbar, Chip,
   Select, MenuItem, FormControl, InputLabel,
   Accordion, AccordionSummary, AccordionDetails,
   Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions,
@@ -26,9 +26,12 @@ import { AI_MODELS, DEFAULT_AI_MODEL, effortForRequest } from '../utils/aiModels
 import { cloneStory } from '../utils/cloneStory';
 import {
   fetchTtsRequests,
+  groupAudioFailures,
   requestAudio,
   summarizeStoryAudio,
+  TtsLanguage,
   TtsRequestStatus,
+  TtsRequestSummary,
 } from '../utils/ttsRequests';
 import { AppUser } from '../App';
 import AiEffortSelect from './AiEffortSelect';
@@ -91,6 +94,7 @@ const StoryReviewPage: React.FC<{ user: AppUser }> = ({ user }) => {
   const [cloning, setCloning] = useState(false);
   const [requestingAudio, setRequestingAudio] = useState(false);
   const [audioStatus, setAudioStatus] = useState<TtsRequestStatus | null>(null);
+  const [audioRequests, setAudioRequests] = useState<TtsRequestSummary[]>([]);
 
   // Editable metadata fields
   const [titleLang1, setTitleLang1] = useState('');
@@ -124,6 +128,7 @@ const StoryReviewPage: React.FC<{ user: AppUser }> = ({ user }) => {
     if (!id) return;
     const result = await fetchTtsRequests([id]);
     if (!result.ok) return;
+    setAudioRequests(result.data);
     setAudioStatus(summarizeStoryAudio(result.data));
   }, [id]);
 
@@ -143,6 +148,13 @@ const StoryReviewPage: React.FC<{ user: AppUser }> = ({ user }) => {
 
   useEffect(() => { fetchStory(); }, [fetchStory]);
 
+  // Keep the chip and the failure alert current while the worker is running.
+  useEffect(() => {
+    if (audioStatus !== 'queued' && audioStatus !== 'processing') return;
+    const interval = setInterval(() => { void loadAudioStatus(); }, 5000);
+    return () => clearInterval(interval);
+  }, [audioStatus, loadAudioStatus]);
+
   const handleClone = async () => {
     if (!id) return;
     setCloning(true);
@@ -160,11 +172,11 @@ const StoryReviewPage: React.FC<{ user: AppUser }> = ({ user }) => {
     navigate(`/editor/${result.id}`);
   };
 
-  const handleRequestAudio = async () => {
+  const handleRequestAudio = async (languages?: TtsLanguage[]) => {
     if (!id) return;
     setRequestingAudio(true);
     setError('');
-    const result = await requestAudio(id);
+    const result = await requestAudio(id, languages);
     setRequestingAudio(false);
     if (!result.ok) {
       setError(
@@ -175,6 +187,14 @@ const StoryReviewPage: React.FC<{ user: AppUser }> = ({ user }) => {
       return;
     }
     setAudioStatus('queued');
+    // Clear the failure locally so the alert disappears immediately; the poll confirms it.
+    setAudioRequests((prev) =>
+      prev.map((request) =>
+        languages && !languages.includes(request.lang)
+          ? request
+          : { ...request, status: 'queued', errorCode: '', error: '', failedAt: '' }
+      )
+    );
     setSnackbar(t('audio.requested'));
   };
 
@@ -414,6 +434,11 @@ const StoryReviewPage: React.FC<{ user: AppUser }> = ({ user }) => {
 
   if (!story) return null;
 
+  const audioFailures = groupAudioFailures(audioRequests);
+  const failedAudioLanguages = audioRequests
+    .filter((request) => request.status === 'failed')
+    .map((request) => request.lang);
+
   return (
     <Box sx={{ pt: { xs: 9, md: 10 }, pb: 8, bgcolor: 'background.default', minHeight: '100vh' }}>
       <Container maxWidth="md">
@@ -430,7 +455,13 @@ const StoryReviewPage: React.FC<{ user: AppUser }> = ({ user }) => {
             <Chip
               icon={<RecordVoiceOverIcon fontSize="small" />}
               label={t(`audio.status.${audioStatus}`)}
-              color={audioStatus === 'queued' || audioStatus === 'processing' ? 'info' : 'default'}
+              color={
+                audioStatus === 'failed'
+                  ? 'error'
+                  : audioStatus === 'queued' || audioStatus === 'processing'
+                    ? 'info'
+                    : 'default'
+              }
               size="small"
               variant="outlined"
             />
@@ -450,6 +481,32 @@ const StoryReviewPage: React.FC<{ user: AppUser }> = ({ user }) => {
         </Box>
 
         {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
+
+        {audioFailures.length > 0 && (
+          <Alert
+            severity="error"
+            sx={{ mb: 3 }}
+            action={
+              <Button
+                color="inherit"
+                size="small"
+                onClick={() => handleRequestAudio(failedAudioLanguages)}
+                disabled={requestingAudio || !user.canCreateStories}
+              >
+                {t('audio.retry')}
+              </Button>
+            }
+          >
+            <AlertTitle>{t('audio.errorTitle')}</AlertTitle>
+            {audioFailures.map((failure) => (
+              <Typography key={failure.code} variant="body2">
+                {failure.languages.map((lang) => t(`audio.lang.${lang}`)).join(' + ')}
+                {' — '}
+                {t(`audio.errorHint.${failure.code}`)}
+              </Typography>
+            ))}
+          </Alert>
+        )}
 
         {story.generating && (
           <Alert severity="info" icon={<AutoAwesomeIcon />} sx={{ mb: 3 }}>
@@ -844,10 +901,16 @@ const StoryReviewPage: React.FC<{ user: AppUser }> = ({ user }) => {
             <span>
               <Button variant="outlined"
                 startIcon={requestingAudio ? <CircularProgress size={16} /> : <RecordVoiceOverIcon />}
-                onClick={handleRequestAudio}
+                onClick={() =>
+                  handleRequestAudio(audioStatus === 'failed' ? failedAudioLanguages : undefined)
+                }
                 disabled={busy || !user.canCreateStories}
               >
-                {requestingAudio ? t('audio.requesting') : t('common.requestAudio')}
+                {requestingAudio
+                  ? t('audio.requesting')
+                  : audioStatus === 'failed'
+                    ? t('audio.retryAudio')
+                    : t('common.requestAudio')}
               </Button>
             </span>
           </Tooltip>

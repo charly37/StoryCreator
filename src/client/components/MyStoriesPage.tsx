@@ -20,6 +20,7 @@ import { formatRelativeDate } from '../utils/relativeDate';
 import { cloneStory } from '../utils/cloneStory';
 import {
   fetchTtsRequests,
+  groupAudioFailures,
   requestAudio,
   summarizeStoryAudio,
   TtsRequestStatus,
@@ -70,6 +71,8 @@ const MyStoriesPage: React.FC<{ user: AppUser }> = ({ user }) => {
   const [requestingId, setRequestingId] = useState<string | null>(null);
   /** Summarised audio request status per story id. */
   const [audioStatus, setAudioStatus] = useState<Record<string, TtsRequestStatus>>({});
+  /** Per-story requests, so a failure can explain itself in a tooltip. */
+  const [audioRequests, setAudioRequests] = useState<Record<string, TtsRequestSummary[]>>({});
 
   const loadAudioStatus = useCallback(async (storyIds: string[]) => {
     const result = await fetchTtsRequests(storyIds);
@@ -84,6 +87,7 @@ const MyStoriesPage: React.FC<{ user: AppUser }> = ({ user }) => {
       if (status) next[storyId] = status;
     });
     setAudioStatus(next);
+    setAudioRequests(grouped);
   }, []);
 
   const fetchStories = useCallback(async () => {
@@ -109,6 +113,25 @@ const MyStoriesPage: React.FC<{ user: AppUser }> = ({ user }) => {
     const interval = setInterval(fetchStories, 5000);
     return () => clearInterval(interval);
   }, [stories, fetchStories]);
+
+  const audioFailureHint = (storyId: string): string => {
+    const [failure] = groupAudioFailures(audioRequests[storyId] ?? []);
+    if (!failure) return '';
+    const languages = failure.languages.map((lang) => t(`audio.lang.${lang}`)).join(' + ');
+    return `${languages} — ${t(`audio.errorHint.${failure.code}`)}`;
+  };
+
+  // Poll while any story has audio in flight, so a worker failure shows up without a reload.
+  const audioPending = Object.values(audioStatus).some(
+    (status) => status === 'queued' || status === 'processing'
+  );
+  useEffect(() => {
+    if (!audioPending) return;
+    const interval = setInterval(() => {
+      void loadAudioStatus(stories.map((story) => story._id));
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [audioPending, stories, loadAudioStatus]);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -154,6 +177,17 @@ const MyStoriesPage: React.FC<{ user: AppUser }> = ({ user }) => {
         return;
       }
       setAudioStatus((prev) => ({ ...prev, [story._id]: 'queued' }));
+      // Drop the previous failure so the chip's tooltip matches the new attempt.
+      setAudioRequests((prev) => ({
+        ...prev,
+        [story._id]: (prev[story._id] ?? []).map((request) => ({
+          ...request,
+          status: 'queued' as const,
+          errorCode: '',
+          error: '',
+          failedAt: '',
+        })),
+      }));
       setSnackbar(t('audio.requested'));
     } finally {
       setRequestingId(null);
@@ -319,13 +353,21 @@ const MyStoriesPage: React.FC<{ user: AppUser }> = ({ user }) => {
                     />
                   )}
                   {audioStatus[story._id] && (
-                    <Chip
-                      icon={<RecordVoiceOverIcon fontSize="small" />}
-                      label={t(`audio.status.${audioStatus[story._id]}`)}
-                      color={audioStatus[story._id] === 'queued' || audioStatus[story._id] === 'processing' ? 'info' : 'default'}
-                      size="small"
-                      variant="outlined"
-                    />
+                    <Tooltip title={audioFailureHint(story._id)}>
+                      <Chip
+                        icon={<RecordVoiceOverIcon fontSize="small" />}
+                        label={t(`audio.status.${audioStatus[story._id]}`)}
+                        color={
+                          audioStatus[story._id] === 'failed'
+                            ? 'error'
+                            : audioStatus[story._id] === 'queued' || audioStatus[story._id] === 'processing'
+                              ? 'info'
+                              : 'default'
+                        }
+                        size="small"
+                        variant="outlined"
+                      />
+                    </Tooltip>
                   )}
                 </Box>
                 <Typography variant="h6" sx={{ fontWeight: 600 }}>
@@ -396,7 +438,11 @@ const MyStoriesPage: React.FC<{ user: AppUser }> = ({ user }) => {
                         requestingId === story._id
                       }
                     >
-                      {requestingId === story._id ? t('audio.requesting') : t('common.requestAudio')}
+                      {requestingId === story._id
+                        ? t('audio.requesting')
+                        : audioStatus[story._id] === 'failed'
+                          ? t('audio.retryAudio')
+                          : t('common.requestAudio')}
                     </Button>
                   </span>
                 </Tooltip>

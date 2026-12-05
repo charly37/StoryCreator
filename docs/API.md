@@ -481,11 +481,14 @@ instead of creating a duplicate.
 
 | Status | Description |
 |---|---|
-| `202` | Queued; returns `{ message, requests: [{ id, storyId, lang, status, requestedAt }] }` |
+| `202` | Queued; returns `{ message, requests: [<request>] }` (each `<request>` uses the shape below) |
 | `400` | `INVALID_STORY_ID`, `INVALID_LANGUAGES`, or `NO_CHAPTERS` (story has no sentences) |
 | `401` | Authentication required |
 | `403` | Not the author, or `CREATOR_ACCESS_REQUIRED` |
 | `404` | Story not found |
+
+Re-posting is the retry mechanism: the request returns to `queued`, `attempts` resets to `0` and
+any previous `error` / `errorCode` / `failedAt` is cleared. Clips already on disk are reused.
 
 ### `GET /api/tts-requests?storyIds=a,b,c`
 
@@ -504,15 +507,27 @@ instead of creating a duplicate.
       "phase": "synthesize",
       "progress": { "done": 12, "total": 40 },
       "error": "",
-      "requestedAt": "..."
+      "errorCode": "",
+      "attempts": 1,
+      "failedAt": null,
+      "requestedAt": "...",
+      "updatedAt": "..."
     }
   ]
 }
 ```
 
 `status` moves `queued` → `processing` → `done`, or `failed` on a terminal error. `phase` is
-`synthesize`, `render` or `done`. A quota failure puts the request back to `queued` with
-`error: "QUOTA_EXCEEDED"` instead of burning an attempt.
+`synthesize`, `render` or `done`. A request that fails carries a machine-readable `errorCode` the UI
+translates (`quota_exceeded`, `invalid_api_key`, `rate_limited`, `provider_unavailable`,
+`invalid_request`, `render_failed`, `no_sentences`, `story_not_found`, `audio_path_unwritable`,
+`missing_api_key`, `max_attempts`) plus a one-line `error` and `failedAt`.
+
+Transient provider errors are retried by the worker with an exponential backoff and stay `queued`
+with `nextAttemptAt` set internally; after `TTS_MAX_ATTEMPTS` they end as `failed` with
+`errorCode: "max_attempts"`. Quota exhaustion is **not** retried — it fails immediately so the
+author sees the reason, and a new `POST` re-queues the work. The sanitised provider response
+(`errorDetail`) is stored for operators but never returned by the API.
 
 Returns `400` with `INVALID_STORY_ID` or `TOO_MANY_IDS` for malformed input.
 

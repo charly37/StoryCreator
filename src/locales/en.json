@@ -31,6 +31,27 @@
     "requesting": "Requesting…",
     "requested": "Audio requested",
     "requestFailed": "Could not queue the audio request.",
+    "retry": "Retry",
+    "retryAudio": "Retry audio",
+    "errorTitle": "Audio generation failed",
+    "lang": {
+      "lang1": "Language 1",
+      "lang2": "Language 2"
+    },
+    "errorHint": {
+      "quota_exceeded": "ElevenLabs has no credits left. Add credits to the account, then retry the audio.",
+      "invalid_api_key": "ElevenLabs rejected the API key. Check the text-to-speech key configured on the server.",
+      "rate_limited": "ElevenLabs is rate limiting requests. Retry in a few minutes.",
+      "provider_unavailable": "ElevenLabs was unreachable. Retry in a few minutes.",
+      "invalid_request": "ElevenLabs rejected the request (voice or text). Check the worker log.",
+      "render_failed": "The narration clips were synthesized but the audio file could not be assembled. Check the worker log and disk space.",
+      "no_sentences": "The story has no text in this language.",
+      "story_not_found": "The story was deleted before its audio was generated.",
+      "audio_path_unwritable": "The worker cannot write to the audio volume. Check its permissions.",
+      "missing_api_key": "The text-to-speech API key is not configured on the server.",
+      "max_attempts": "Audio generation kept failing after several attempts. Check the worker log.",
+      "unknown": "Audio generation failed. Check the worker log for details."
+    },
     "status": {
       "queued": "Audio queued",
       "processing": "Audio in progress",

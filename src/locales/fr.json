@@ -31,6 +31,27 @@
     "requesting": "Demande en cours…",
     "requested": "Audio demandé",
     "requestFailed": "Impossible de mettre la demande audio en file d'attente.",
+    "retry": "Réessayer",
+    "retryAudio": "Relancer l'audio",
+    "errorTitle": "La génération audio a échoué",
+    "lang": {
+      "lang1": "Langue 1",
+      "lang2": "Langue 2"
+    },
+    "errorHint": {
+      "quota_exceeded": "ElevenLabs n'a plus de crédits. Ajoutez des crédits au compte, puis relancez l'audio.",
+      "invalid_api_key": "ElevenLabs a refusé la clé API. Vérifiez la clé de synthèse vocale configurée sur le serveur.",
+      "rate_limited": "ElevenLabs limite les requêtes. Réessayez dans quelques minutes.",
+      "provider_unavailable": "ElevenLabs était inaccessible. Réessayez dans quelques minutes.",
+      "invalid_request": "ElevenLabs a refusé la requête (voix ou texte). Consultez le journal du worker.",
+      "render_failed": "Les clips ont été synthétisés mais le fichier audio n'a pas pu être assemblé. Vérifiez le journal du worker et l'espace disque.",
+      "no_sentences": "L'histoire ne contient aucun texte dans cette langue.",
+      "story_not_found": "L'histoire a été supprimée avant la génération de son audio.",
+      "audio_path_unwritable": "Le worker ne peut pas écrire dans le volume audio. Vérifiez ses permissions.",
+      "missing_api_key": "La clé API de synthèse vocale n'est pas configurée sur le serveur.",
+      "max_attempts": "La génération audio a échoué à plusieurs reprises. Consultez le journal du worker.",
+      "unknown": "La génération audio a échoué. Consultez le journal du worker pour plus de détails."
+    },
     "status": {
       "queued": "Audio en attente",
       "processing": "Audio en cours",

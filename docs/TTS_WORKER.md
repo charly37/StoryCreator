@@ -46,7 +46,8 @@ files to a shared volume.
 1. The author clicks **Request audio** on My Stories or the Review page. The API upserts one
    `TtsRequest` per language with `status: "queued"` and returns `202`.
 2. The worker claims the oldest queued request (`status → processing`, `attempts += 1`) and resolves
-   the story's sentences for that language.
+   the story's sentences for that language. A request waiting on a retry backoff (`nextAttemptAt`
+   in the future) is skipped until it becomes due.
 3. Each sentence becomes a clip at `clips/{voiceId}/{sha256(text)}.mp3`. If the file already exists the
    provider is **not** called, so re-running is free and a crash resumes at the first missing sentence.
 4. The clip manifest and a `storyHash` (a hash of both language tracks) are written to the request
@@ -124,6 +125,7 @@ which is handy for testing.
 | `TTS_VOICE` | no | — | Voice override for every language |
 | `TTS_SPEED` | no | `0.75` | Provider speech speed (0.75 matches PortugueseLearning) |
 | `TTS_MAX_ATTEMPTS` | no | `3` | Attempts before a request is marked failed |
+| `TTS_RETRY_BACKOFF_SECONDS` | no | `30` | Base delay before retrying a transient provider error; doubles per attempt, capped at 300 s. `0` disables automatic retries |
 | `TTS_API_DELAY` | no | `0.5` | Seconds between provider calls |
 | `POLL_INTERVAL` | no | `5` | Seconds to wait when the queue is empty |
 | `LOG_LEVEL` | no | `info` | Accepts pino-style or Python-style names. `pymongo`/`elevenlabs`/`httpx` are pinned to WARNING so `debug` does not dump driver traffic |
@@ -141,11 +143,20 @@ MONGODB_URI="mongodb+srv://..." TTS_PROVIDER=fake \
   AUDIO_PATH=./audio python -u TtsWorker/TtsWorker.py --once
 ```
 
+To exercise the failure path end to end (request failed in MongoDB, alert on the Review page, red
+chip on My Stories) without spending credits, set `TTS_FAKE_ERROR`:
+
+```bash
+TTS_FAKE_ERROR=quota python -u TtsWorker/TtsWorker.py --once     # fails, not retried
+TTS_FAKE_ERROR=transient python -u TtsWorker/TtsWorker.py --once # retried, then max_attempts
+TTS_FAKE_ERROR=invalid python -u TtsWorker/TtsWorker.py --once   # fails immediately
+```
+
 Output:
 
 ```
 INFO Using fake TTS provider (silence; no credits consumed)
-INFO Watching ttsrequests from /workspace/StoryCreator/audio (poll 5.0s, max attempts 3)
+INFO Watching ttsrequests from /workspace/StoryCreator/audio (poll 5.0s, max attempts 3, retry backoff 30s)
 INFO Claimed request 6731...: story 6730... (lang1), attempt 1
 INFO Synthesizing 40 sentence(s) for story 6730... (lang1, language=fr, voice=ICk609TItINMseDpChFt)
 INFO Clips ready for story 6730... (lang1): 40 synthesized, 0 reused
@@ -160,28 +171,87 @@ Useful flags:
 | `--once` | Drain the queue then exit |
 | `--dry-run` | List queued work; synthesize nothing, write nothing |
 | `--force` | Re-synthesize clips that already exist |
-| `--audio-dir`, `--poll-interval`, `--max-attempts`, `--api-delay` | Override the env vars |
+| `--audio-dir`, `--poll-interval`, `--max-attempts`, `--api-delay`, `--retry-backoff` | Override the env vars |
 
 Inspect state:
 
 ```bash
-mongosh "$MONGODB_URI" --eval 'db.ttsrequests.find({}, {status:1, phase:1, progress:1, error:1}).pretty()'
+mongosh "$MONGODB_URI" --eval 'db.ttsrequests.find({}, {status:1, phase:1, progress:1, error:1, errorCode:1, attempts:1}).pretty()'
 mongosh "$MONGODB_URI" --eval 'db.ttsrenders.find().sort({createdAt:-1}).limit(6).pretty()'
 find ./audio -name '*.mp3' | head
 ```
 
 ---
 
+## Failure reporting
+
+Every failure is written on the request document so the author sees it in the UI and an operator can
+reconstruct what happened:
+
+| Field | Meaning |
+|---|---|
+| `errorCode` | Stable code, translated by the client |
+| `error` | One-line summary (no secrets, no HTTP headers) |
+| `errorDetail` | Sanitised provider response (`status`, `code`, `message`, `request_id`); DB only |
+| `phase` | `synthesize` or `render` — which step failed |
+| `failedChapterIndex` / `failedSentenceIndex` | The sentence being synthesized when it failed |
+| `attempts` | How many claims it took |
+| `failedAt` | Terminal failure timestamp |
+
+| `errorCode` | Retried? | Typical cause / fix |
+|---|---|---|
+| `quota_exceeded` | no | ElevenLabs credits exhausted — top up, then re-request the audio |
+| `invalid_api_key` | no | Key rejected (401/403) — check the `text-to-speech-api-key` secret |
+| `invalid_request` | no | Provider rejected the payload (unknown voice, bad text) |
+| `rate_limited` | yes (429) | Provider throttling |
+| `provider_unavailable` | yes | Timeout, connection error or 5xx |
+| `render_failed` | no | pydub/ffmpeg could not assemble the MP3 (disk, corrupt clip) |
+| `no_sentences` | no | The story has no text in that language |
+| `story_not_found` | no | The story was deleted before the audio job ran |
+| `audio_path_unwritable` | no | `AUDIO_PATH` permissions (see the chown note below) |
+| `missing_api_key` | no | `TEXT_TO_SPEECH_API_KEY` is unset in the worker pod |
+| `max_attempts` | no | A retryable error kept failing; last cause is in `errorDetail` |
+
+Quota exhaustion is deliberately not retried: only the account owner can add credits, and an
+automatic retry would just fail again. The author sees "Audio generation failed" with a top-up hint
+and re-requests from Review or My Stories; clips already on disk are reused, so the resumed run only
+synthesizes what is missing.
+
+The client only renders the translated code plus a short hint. The raw provider message stays in
+`errorDetail` for operators.
+
+## Investigating a failed request
+
+```bash
+# What failed, why, where, and how many attempts it took
+mongosh "$MONGODB_URI" --eval 'db.ttsrequests.find(
+  {status:"failed"},
+  {storyId:1, lang:1, errorCode:1, error:1, errorDetail:1, attempts:1,
+   failedChapterIndex:1, failedSentenceIndex:1, failedAt:1}
+).sort({failedAt:-1}).pretty()'
+
+# One story's requests
+mongosh "$MONGODB_URI" --eval 'db.ttsrequests.find({storyId: ObjectId("<id>")}).pretty()'
+```
+
+Worker log lines carry the request id, code, attempt and sentence, e.g.
+`ERROR Request 6b13... failed (quota_exceeded, attempt 1/3): ElevenLabs quota exceeded`. In
+VictoriaLogs query the request id or the story id:
+`_msg:"6b13debe75cad31b2c8e41dd"`.
+
 ## Reliability model
 
 There is **no heartbeat, lease or sweeper**. Instead:
 
 - on startup the worker requeues any document left in `processing` (a crashed run);
-- documents that already reached `TTS_MAX_ATTEMPTS` are marked `failed`;
+- documents that already reached `TTS_MAX_ATTEMPTS` are marked `failed` with `errorCode:
+  "max_attempts"`;
 - clips are content-addressed, so a requeued job resumes at the first sentence with no clip;
-- re-requesting from the UI resets `attempts` to `0`;
-- an ElevenLabs quota error puts the request back to `queued`, refunds the attempt and pauses the
-  worker for 15 minutes instead of failing the job.
+- re-requesting from the UI resets `attempts` to `0` and clears the failure fields;
+- transient provider errors (timeouts, 429, 5xx) are requeued with an exponential backoff
+  (`TTS_RETRY_BACKOFF_SECONDS`) and fail with `max_attempts` once `TTS_MAX_ATTEMPTS` is reached;
+- quota exhaustion, a bad key and invalid requests fail immediately with their own `errorCode` — no
+  retry loop and no worker-wide pause.
 
 This is only safe because the Deployment runs **one replica**. The Kubernetes job alternatives used in
 PortugueseLearning (`concurrencyPolicy: Forbid`, `backoffLimit`) do not apply to a long-running
@@ -230,7 +300,10 @@ kubectl -n story-creator logs deploy/story-creator-tts-worker -f
 | `TEXT_TO_SPEECH_API_KEY is not set` | Secret key missing, or `ttsWorker.provider` left at `elevenlabs` without a key |
 | Request stuck in `processing` | The pod died mid-run; restart it (or let the Deployment restart it) — startup requeues orphans |
 | Request `failed` with `Max attempts reached` | Three consecutive failures; re-request from the UI to reset `attempts` |
-| `failed` with `QUOTA_EXCEEDED` in `error` | Credits ran out; the request was requeued and the worker paused 15 min |
+| `failed` with `errorCode: "quota_exceeded"` | Credits ran out. Top up ElevenLabs, then re-request the audio — the worker does **not** retry quota errors |
+| `failed` with `errorCode: "max_attempts"` | A retryable error (timeout/429/5xx) kept failing; the last cause is in `errorDetail` |
+| `failed` with `errorCode: "invalid_api_key"` | The `text-to-speech-api-key` secret is wrong or revoked |
+| `failed` with `errorCode: "render_failed"` | pydub/ffmpeg could not assemble the MP3; check disk space and the clip files |
 | `AUDIO_NOT_READY` from the API | The render row does not exist yet — check the worker log for the story id |
 | `AUDIO_MISSING` from the API | Mongo has a render row but the file is gone — re-request, or check the volume mount |
 | Bilingual render never appears | Only one language was requested, or the other language's request is not `done` |
