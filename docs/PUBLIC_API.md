@@ -127,7 +127,7 @@ not resolve to an account returns an empty `data` array with `total: 0`
       "creationSource": "api",
       "createdViaApiKeyName": "key-automation",
       "isAIGenerated": true,
-      "aiModel": "gpt-4o-mini",
+      "aiModel": "gpt-6-luna",
       "createdAt": "2026-09-30T12:00:00.000Z",
       "updatedAt": "2026-10-02T08:15:00.000Z"
     }
@@ -183,8 +183,8 @@ background. The response is `202 Accepted` with a `Location` header and a
 | `topic` | string | no | Legacy single-label alias; converted into `labels` when provided |
 | `characters` | array | no | `[{ name, role, description, appearance }]`, max 20 |
 | `aiGuideline` | string | no | Private style guidance (max 2000 chars) |
-| `aiModel` | string | no | `gpt-4o-mini` (default), `gpt-4.1-mini`, `gpt-4o`, `gpt-5-mini`, `gpt-5-mini-high`, `gpt-5.6-luna`, `gpt-5.4-mini`, `gpt-6-luna` — see `/metadata` for the full catalogue with prices and supported thinking levels |
-| `aiReasoningEffort` | string | no | Reasoning models only: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. Omit it to use the provider default. Values the chosen model does not support return `400 INVALID_PARAMETER` |
+| `aiModel` | string | no | `gpt-6-luna` (default) or `gpt-6.1-terra` — see `/metadata` for the full catalogue and supported thinking levels |
+| `aiReasoningEffort` | string | no | Reasoning models only: `none`, `low`, `medium`, `high`, `xhigh`, `max`. Omit it to use the provider default. Values the chosen model does not support return `400 INVALID_PARAMETER` |
 | `targetChapters` | integer | no | 1–20, default `1` (ignored when `chapters` is provided) |
 | `chapters` | array | no | `[{ title?, seed?, targetSentences? }]`, max 20; `targetSentences` 1–100 |
 | `published` | boolean | no | Default `false`. When `true`, the story is published automatically once generation produces content |
@@ -264,7 +264,7 @@ include this block.
     "creationSource": "api",
     "createdViaApiKeyName": "key-automation",
     "isAIGenerated": true,
-    "aiModel": "gpt-4o-mini",
+    "aiModel": "gpt-6-luna",
     "createdAt": "2026-09-30T12:00:00.000Z",
     "updatedAt": "2026-10-02T08:15:00.000Z",
     "chapters": [
@@ -305,22 +305,22 @@ Filter values, the model catalogue and pagination limits, useful for building UI
       { "code": "ar", "name": "Arabic", "nativeName": "العربية" }
     ],
     "levels": ["beginner", "intermediate", "advanced"],
-    "defaultModel": "gpt-4o-mini",
+    "defaultModel": "gpt-6-luna",
     "models": [
       {
-        "id": "gpt-4o-mini",
-        "label": "GPT-4o mini",
-        "reasoning": false,
-        "efforts": [],
+        "id": "gpt-6-luna",
+        "label": "GPT-6 Luna",
+        "reasoning": true,
+        "efforts": ["none", "low", "medium", "high", "xhigh", "max"],
         "pinnedEffort": null,
         "premium": false,
-        "deprecated": true
+        "deprecated": false
       },
       {
-        "id": "gpt-5.4-mini",
-        "label": "GPT-5.4 mini",
+        "id": "gpt-6.1-terra",
+        "label": "GPT-6.1 Terra",
         "reasoning": true,
-        "efforts": ["none", "low", "medium", "high", "xhigh"],
+        "efforts": ["none", "low", "medium", "high", "xhigh", "max"],
         "pinnedEffort": null,
         "premium": true,
         "deprecated": false
@@ -332,9 +332,10 @@ Filter values, the model catalogue and pagination limits, useful for building UI
 ```
 
 The `languages` array always matches the website's supported language list.
-`defaultModel` is deliberately the long-standing cheap default; entries with
-`"premium": true` are opt-in only (newest-generation or higher-cost models) and
-are never selected automatically.
+`defaultModel` is GPT-6 Luna, the low-cost default. Entries with
+`"premium": true` (currently GPT-6.1 Terra) are opt-in and are never selected
+automatically. Existing stories with retired GPT-4/5 model IDs use GPT-6 Luna
+when their model selection is resolved.
 
 ---
 

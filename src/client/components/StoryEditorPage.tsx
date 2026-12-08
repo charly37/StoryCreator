@@ -11,7 +11,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import GroupsIcon from '@mui/icons-material/Groups';
 import { useTranslation } from 'react-i18next';
 import { LANGUAGES, getLanguageName } from '../utils/languages';
-import { AI_MODELS, DEFAULT_AI_MODEL, effortForRequest } from '../utils/aiModels';
+import { AI_MODELS, DEFAULT_AI_MODEL, effortForRequest, isSelectableModel } from '../utils/aiModels';
 import { AppUser } from '../App';
 import AiEffortSelect from './AiEffortSelect';
 
@@ -94,7 +94,7 @@ const StoryEditorPage: React.FC<StoryEditorPageProps> = ({ user }) => {
             : [];
         setLabelsInput(labelsFromApi.join(', '));
         setSeed(data.seed || '');
-        if (data.aiModel) setAiModel(data.aiModel);
+        if (data.aiModel) setAiModel(isSelectableModel(data.aiModel) ? data.aiModel : DEFAULT_AI_MODEL);
         setAiEffort(data.aiReasoningEffort || '');
         setAiGuideline(data.aiGuideline || '');
         setCharacters(

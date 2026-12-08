@@ -23,7 +23,7 @@ interface AiEffortSelectProps {
  * never sends a thinking level the author did not explicitly choose — which is
  * what keeps the cost of the existing models unchanged.
  *
- * Pinned aliases (e.g. `gpt-5-mini-high`) show a single, locked option.
+ * Pinned model selections show a single, locked option.
  */
 const AiEffortSelect: React.FC<AiEffortSelectProps> = ({
   id,

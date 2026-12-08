@@ -22,7 +22,7 @@ import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import RecordVoiceOverIcon from '@mui/icons-material/RecordVoiceOver';
 import { useTranslation } from 'react-i18next';
 import { LANGUAGES, getLanguageName } from '../utils/languages';
-import { AI_MODELS, DEFAULT_AI_MODEL, effortForRequest } from '../utils/aiModels';
+import { AI_MODELS, DEFAULT_AI_MODEL, effortForRequest, isSelectableModel } from '../utils/aiModels';
 import { cloneStory } from '../utils/cloneStory';
 import {
   fetchTtsRequests,
@@ -212,7 +212,7 @@ const StoryReviewPage: React.FC<{ user: AppUser }> = ({ user }) => {
         : [];
     setLabelsInput(labels.join(', '));
     setSeed(story.seed || '');
-    if (story.aiModel) setAiModel(story.aiModel);
+    if (story.aiModel) setAiModel(isSelectableModel(story.aiModel) ? story.aiModel : DEFAULT_AI_MODEL);
     setAiEffort(story.aiReasoningEffort || '');
     setAiGuideline(story.aiGuideline || '');
     const seeds: Record<number, string> = {};

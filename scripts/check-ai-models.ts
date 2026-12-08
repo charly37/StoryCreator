@@ -10,6 +10,7 @@ import {
   DEFAULT_AI_MODEL,
   EFFORT_ORDER,
   PREMIUM_MODEL_IDS,
+  isSelectableModel,
   resolveSelection,
 } from '../src/shared/aiModels';
 
@@ -29,13 +30,17 @@ expect(
   `DEFAULT_AI_MODEL "${DEFAULT_AI_MODEL}" must not be a premium (opt-in) model`
 );
 expect(
-  !AI_MODELS[0]?.premium,
-  `the first catalogue entry ("${AI_MODELS[0]?.id}") must not be premium — it would look like the default`
+  AI_MODELS[0]?.id === DEFAULT_AI_MODEL && !AI_MODELS[0]?.premium,
+  `the first catalogue entry must be the non-premium default "${DEFAULT_AI_MODEL}"`
 );
 
 // --- structural invariants ------------------------------------------------
 const ids = AI_MODELS.map((model) => model.id);
 expect(new Set(ids).size === ids.length, `duplicate model ids: ${ids.join(', ')}`);
+expect(
+  ids.join(',') === 'gpt-6-luna,gpt-6.1-terra',
+  `only GPT-6 Luna and GPT-6.1 Terra should be selectable; found: ${ids.join(', ')}`
+);
 
 for (const model of AI_MODELS) {
   if (model.reasoning) {
@@ -62,28 +67,6 @@ for (const model of AI_MODELS) {
 }
 
 // --- resolution behaviour -------------------------------------------------
-const pinned = resolveSelection('gpt-5-mini-high');
-expect(pinned.apiModel === 'gpt-5-mini', 'gpt-5-mini-high must resolve to the gpt-5-mini API model');
-expect(pinned.effort === 'high', 'gpt-5-mini-high must pin reasoning_effort to high');
-
-const unset = resolveSelection('gpt-5-mini');
-expect(unset.effort === undefined, 'gpt-5-mini with no effort must omit reasoning_effort');
-
-const classic = resolveSelection('gpt-4o-mini', 'high');
-expect(
-  classic.effort === undefined,
-  'a classic model must never receive a reasoning_effort, even when one is requested'
-);
-
-const supported = resolveSelection('gpt-5.4-mini', 'high');
-expect(supported.effort === 'high', 'gpt-5.4-mini must accept high');
-
-const unsupported = resolveSelection('gpt-5.4-mini', 'minimal');
-expect(
-  unsupported.effort === undefined,
-  'an unsupported effort must be dropped, never clamped to a different tier'
-);
-
 const luna = resolveSelection('gpt-6-luna', 'max');
 expect(luna.apiModel === 'gpt-6-luna', 'gpt-6-luna must resolve to the gpt-6-luna API model');
 expect(luna.effort === 'max', 'gpt-6-luna must accept the max reasoning effort');
@@ -91,7 +74,38 @@ expect(
   resolveSelection('gpt-6-luna', 'none').effort === 'none',
   'gpt-6-luna must accept the none reasoning effort'
 );
-expect(PREMIUM_MODEL_IDS.has('gpt-6-luna'), 'gpt-6-luna must stay opt-in (premium)');
+expect(!PREMIUM_MODEL_IDS.has('gpt-6-luna'), 'gpt-6-luna must be the non-premium default');
+
+const terra = resolveSelection('gpt-6.1-terra', 'high');
+expect(terra.apiModel === 'gpt-6.1-terra', 'gpt-6.1-terra must resolve to the gpt-6.1-terra API model');
+expect(terra.effort === 'high', 'gpt-6.1-terra must accept high');
+expect(
+  terra.spec.efforts.join(',') === 'none,low,medium,high,xhigh,max',
+  'gpt-6.1-terra must declare the documented reasoning effort values'
+);
+expect(terra.spec.inputPricePerMTok === 1,
+  'gpt-6.1-terra must use the documented input price'
+);
+expect(terra.spec.outputPricePerMTok === 5,
+  'gpt-6.1-terra must use the documented output price'
+);
+expect(PREMIUM_MODEL_IDS.has('gpt-6.1-terra'), 'gpt-6.1-terra must remain opt-in (premium)');
+
+for (const removedId of [
+  'gpt-4o-mini',
+  'gpt-4.1-mini',
+  'gpt-4o',
+  'gpt-5-mini',
+  'gpt-5-mini-high',
+  'gpt-5.6-luna',
+  'gpt-5.4-mini',
+]) {
+  expect(!isSelectableModel(removedId), `${removedId} must no longer be selectable`);
+  expect(
+    resolveSelection(removedId).spec.id === DEFAULT_AI_MODEL,
+    `${removedId} must fall back to the GPT-6 Luna default`
+  );
+}
 
 const unknown = resolveSelection('not-a-model', 'high');
 expect(

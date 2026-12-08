@@ -39,6 +39,7 @@ import {
   DEFAULT_AI_MODEL,
   getAIModelLabel,
   effortForRequest,
+  isSelectableModel,
 } from '../utils/aiModels';
 import { AppUser } from '../App';
 import AiEffortSelect from './AiEffortSelect';
@@ -214,9 +215,19 @@ const StoryCreateWizardPage: React.FC<StoryCreateWizardPageProps> = ({ user }) =
     setLabelsInput((prev) => prev || (story.labels ?? []).join(', '));
     setSeed((prev) => prev || story.seed);
     setCharacters((prev) => (prev.length > 0 ? prev : story.characters ?? []));
-    setAiModel((prev) => (prev === DEFAULT_AI_MODEL && story.aiModel ? story.aiModel : prev));
+    setAiModel((prev) =>
+      prev === DEFAULT_AI_MODEL && story.aiModel
+        ? isSelectableModel(story.aiModel)
+          ? story.aiModel
+          : DEFAULT_AI_MODEL
+        : prev
+    );
     setOutlineAiModel((prev) =>
-      prev === DEFAULT_AI_MODEL && story.outlineAiModel ? story.outlineAiModel : prev
+      prev === DEFAULT_AI_MODEL && story.outlineAiModel
+        ? isSelectableModel(story.outlineAiModel)
+          ? story.outlineAiModel
+          : DEFAULT_AI_MODEL
+        : prev
     );
     setAiEffort((prev) => prev || story.aiReasoningEffort || '');
     setOutlineEffort((prev) => prev || story.outlineReasoningEffort || '');

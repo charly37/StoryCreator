@@ -4,7 +4,7 @@
  * Imported by both the server (`src/services/*`, `src/routes/*`) and the client
  * (`src/client/utils/aiModels.ts`). Keep it free of Node and browser APIs.
  *
- * Cost policy: `DEFAULT_AI_MODEL` is the cheap, long-standing model and every
+ * Cost policy: `DEFAULT_AI_MODEL` is the lowest-cost supported model and every
  * fallback resolves to it. Entries flagged `premium` are opt-in only — they must
  * never be used as a default, a fallback, or a pre-selected value.
  */
@@ -44,122 +44,46 @@ export interface AIModelSpec {
 }
 
 /**
- * Order matters: the five long-standing entries come first so the picker looks
- * familiar, and the premium entries are appended so they can be grouped separately.
+ * Order matters: Luna is first because it is the default, with the premium Terra
+ * option appended so the picker can group it separately.
  *
  * Prices are USD per 1M tokens (standard tier, as published by OpenAI) and exist
  * only for display/validation — the app never computes a bill from them.
  */
 export const AI_MODELS: readonly AIModelSpec[] = [
   {
-    id: 'gpt-4o-mini',
-    apiModel: 'gpt-4o-mini',
-    label: 'GPT-4o mini',
-    description: 'Default — fast and cost-efficient',
-    reasoning: false,
-    efforts: [],
-    premium: false,
-    deprecated: true,
-    inputPricePerMTok: 0.15,
-    outputPricePerMTok: 0.6,
-  },
-  {
-    id: 'gpt-4.1-mini',
-    apiModel: 'gpt-4.1-mini',
-    label: 'GPT-4.1 mini',
-    description: 'Better quality, similar price',
-    reasoning: false,
-    efforts: [],
-    premium: false,
-    deprecated: true,
-    inputPricePerMTok: 0.4,
-    outputPricePerMTok: 1.6,
-  },
-  {
-    id: 'gpt-4o',
-    apiModel: 'gpt-4o',
-    label: 'GPT-4o',
-    description: 'Highest quality of the classic models, higher cost',
-    reasoning: false,
-    efforts: [],
-    premium: false,
-    deprecated: true,
-    inputPricePerMTok: 2.5,
-    outputPricePerMTok: 10,
-  },
-  {
-    id: 'gpt-5-mini',
-    apiModel: 'gpt-5-mini',
-    label: 'GPT-5 mini',
-    description: 'Reasoning model — pick a thinking level to trade cost for depth',
-    reasoning: true,
-    // gpt-5-mini has no `none`, so leaving effort unset keeps its own default (medium).
-    efforts: ['minimal', 'low', 'medium', 'high'],
-    premium: false,
-    deprecated: true,
-    inputPricePerMTok: 0.25,
-    outputPricePerMTok: 2,
-  },
-  {
-    // Legacy alias kept so the option list is unchanged. It is not a real model:
-    // it resolves to gpt-5-mini with the effort pinned to high.
-    id: 'gpt-5-mini-high',
-    apiModel: 'gpt-5-mini',
-    label: 'GPT-5 mini (High thinking)',
-    description: 'Same as GPT-5 mini with thinking fixed to high',
-    reasoning: true,
-    efforts: ['minimal', 'low', 'medium', 'high'],
-    pinnedEffort: 'high',
-    premium: false,
-    deprecated: true,
-    inputPricePerMTok: 0.25,
-    outputPricePerMTok: 2,
-  },
-  {
-    id: 'gpt-5.6-luna',
-    apiModel: 'gpt-5.6-luna',
-    label: 'GPT-5.6 Luna',
-    description: 'Newest generation, cheapest reasoning model',
-    reasoning: true,
-    efforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
-    premium: true,
-    deprecated: false,
-    inputPricePerMTok: 0.2,
-    outputPricePerMTok: 1.2,
-  },
-  {
-    id: 'gpt-5.4-mini',
-    apiModel: 'gpt-5.4-mini',
-    label: 'GPT-5.4 mini',
-    description: 'Strongest mini model — several times the price of the default',
-    reasoning: true,
-    efforts: ['none', 'low', 'medium', 'high', 'xhigh'],
-    premium: true,
-    deprecated: false,
-    inputPricePerMTok: 0.75,
-    outputPricePerMTok: 4.5,
-  },
-  {
     id: 'gpt-6-luna',
     apiModel: 'gpt-6-luna',
     label: 'GPT-6 Luna',
-    description: 'Newest Luna generation — premium reasoning model',
+    description: 'Default — fast, cost-efficient reasoning model',
     reasoning: true,
     efforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
-    premium: true,
+    premium: false,
     deprecated: false,
     inputPricePerMTok: 0.1,
     outputPricePerMTok: 0.5,
   },
+  {
+    id: 'gpt-6.1-terra',
+    apiModel: 'gpt-6.1-terra',
+    label: 'GPT-6.1 Terra',
+    description: 'Higher-cost reasoning model for fast, natural writing',
+    reasoning: true,
+    efforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
+    premium: true,
+    deprecated: false,
+    inputPricePerMTok: 1,
+    outputPricePerMTok: 5,
+  },
 ] as const;
 
 /**
- * The long-standing default. Deliberately cheap and NOT premium: it is the
- * fallback everywhere so an author never pays for a model they did not pick.
+ * The default is deliberately the lowest-cost model and is NOT premium; it is
+ * the fallback everywhere so an author never pays for a premium model by default.
  */
-export const DEFAULT_AI_MODEL = 'gpt-4o-mini';
+export const DEFAULT_AI_MODEL = 'gpt-6-luna';
 
-/** Every selection id the app accepts (8). */
+/** Every selection id the app accepts. */
 export const SELECTABLE_MODELS: readonly AIModelSpec[] = AI_MODELS;
 
 /** Kept for the staged wizard; every entry is now valid server-side. */
@@ -235,7 +159,6 @@ export interface ResolvedSelection {
  * Maps a stored/sent selection id to the real API model and effort.
  *
  * Unknown or empty ids fall back to `DEFAULT_AI_MODEL`, never to a premium one.
- * A pinned alias (`gpt-5-mini-high`) always wins over a caller-supplied effort.
  */
 export function resolveSelection(
   selectionId?: string | null,
