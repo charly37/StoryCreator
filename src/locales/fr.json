@@ -303,7 +303,7 @@
       "planning": "Planification de l'histoire…",
       "empty": "Pas encore de plan — générez-en un pour obtenir un résumé et des prémisses de chapitres modifiables.",
       "synopsis": "Résumé de l'histoire ({{lang}})",
-      "synopsisHint": "Toute l'intrigue en quelques phrases. Modifiez-le librement — les chapitres en découlent.",
+      "synopsisHint": "Un résumé de toute l'intrigue, dimensionné d'après votre plan de chapitres. Modifiez-le librement — les chapitres en découlent.",
       "guidelineHint": "Consigne de style appliquée lors de la regénération de ce plan et lors de la rédaction des chapitres.",
       "chatTitle": "Planifier la prochaine version avec l'IA",
       "chatHint": "L'IA vous aide à clarifier ce qu'il faut changer et pose des questions quand votre intention n'est pas claire. Chaque message coûte un appel IA ; le brief ci-dessous est ce qui sera appliqué à la regénération. Elle ne peut pas modifier la structure — nombre de chapitres ou de phrases par chapitre — ajustez donc ces champs vous-même si nécessaire.",

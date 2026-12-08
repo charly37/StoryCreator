@@ -70,13 +70,35 @@ test('visible AI-authored notes follow the FROM language', async () => {
       mode: 'chat',
       replyLanguage: 'fr',
     });
+    // Long plan: the old 10-sentence synopsis ceiling must be gone.
+    await aiService.generateOutline({
+      seed: 'Une horloge oubliée sonne à minuit.',
+      nativeLanguage: 'fr',
+      learningLanguage: 'pt',
+      level: 'beginner',
+      characters: [],
+      chapterSpecs: Array.from({ length: 4 }, () => ({
+        title: { lang1: '', lang2: '' },
+        seed: '',
+        targetSentences: 100,
+      })),
+    });
+    // Tiny plan: floors still apply (10% of 8 would round to 1).
+    await aiService.generateOutline({
+      seed: 'Une horloge oubliée sonne à minuit.',
+      nativeLanguage: 'fr',
+      learningLanguage: 'pt',
+      level: 'beginner',
+      characters: [],
+      chapterSpecs: [{ title: { lang1: '', lang2: '' }, seed: '', targetSentences: 8 }],
+    });
   } finally {
     globalThis.fetch = originalFetch;
     if (originalApiKey === undefined) delete process.env.OPEN_AI_KEY;
     else process.env.OPEN_AI_KEY = originalApiKey;
   }
 
-  assert.equal(requests.length, 6);
+  assert.equal(requests.length, 8);
   assert.match(requests[0].system, /chapter seeds are internal authoring notes in French/i);
   assert.match(requests[0].system, /description.*in French/i);
   assert.match(requests[0].system, /appearance.*in French/i);
@@ -91,4 +113,8 @@ test('visible AI-authored notes follow the FROM language', async () => {
   assert.match(requests[5].system, /confirmed intent/i);
   assert.match(requests[5].system, /CANNOT change the story structure/i);
   assert.match(requests[5].user, /Rends la fin plus joyeuse/);
+  assert.match(requests[6].system, /40 sentences \(about 10% of the story's 400 sentence pairs\)/);
+  assert.match(requests[6].system, /10 sentences \(about 10% of the chapter's 100 sentence pairs\)/);
+  assert.match(requests[7].system, /3 sentences \(about 10% of the story's 8 sentence pairs\)/);
+  assert.match(requests[7].system, /2 sentences \(about 10% of the chapter's 8 sentence pairs\)/);
 });

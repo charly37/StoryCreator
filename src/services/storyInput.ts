@@ -76,7 +76,7 @@ export function clampInt(value: unknown, min: number, max: number, fallback: num
   return Math.min(Math.max(parsed, min), max);
 }
 
-export const MAX_SYNOPSIS_LENGTH = 4000;
+export const MAX_SYNOPSIS_LENGTH = 24000;
 export const MAX_ISSUES = 10;
 export const MAX_ISSUE_LENGTH = 240;
 

@@ -220,7 +220,7 @@ Returns a single story including all sentences.
 | `chapters` | no | Array of `{ title: { lang1, lang2 }, seed, targetSentences }`; defaults to `targetChapters` empty chapters |
 | `generationMode` | no | `quick` (default, one-shot) or `staged` (interactive wizard) |
 | `outlineAiModel` | no | Model used for the outline stage when `generationMode: "staged"` |
-| `synopsis` | no | `{ lang1, lang2 }` outline summary; normally produced by the outline stage |
+| `synopsis` | no | `{ lang1, lang2 }` outline summary; normally produced by the outline stage (target ≈10% of the planned sentence pairs, capped at 24000 characters per language) |
 
 Each chapter carries a reader-facing bilingual `title` and a private `seed`. The `seed` is only an AI authoring premise — it is **never shown to readers** and is preserved across generation/regeneration. `aiGuideline` is also private authoring metadata, used to steer writing style during generation/regeneration and never shown to readers. When a chapter `title` is empty the reader falls back to a localized "Chapter N" heading.
 

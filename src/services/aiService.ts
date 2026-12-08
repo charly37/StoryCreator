@@ -285,54 +285,39 @@ function guidelineBlockFor(aiGuideline?: string): string {
 
 /**
  * Authoring notes preview roughly 10% of the prose they describe, so the author
- * can judge the plan before paying for generation. Sentence counts are clamped
- * to keep previews useful for both tiny and very long stories.
+ * can judge the plan before paying for generation. The target is derived from the
+ * template the author set (chapters × sentences per chapter) and has no upper
+ * ceiling: a long plan gets a proportionally long synopsis and chapter premises.
+ * The floors only matter for tiny plans, and a chapter premise never exceeds its
+ * own chapter.
  */
 const SEED_LENGTH_RATIO = 0.1;
 const SYNOPSIS_SENTENCES_MIN = 3;
-const SYNOPSIS_SENTENCES_MAX = 10;
 const CHAPTER_SEED_SENTENCES_MIN = 2;
-const CHAPTER_SEED_SENTENCES_MAX = 6;
-
-function clampInt(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
 
 /** Target sentence count for the whole-story synopsis (~10% of all sentence pairs). */
-function synopsisSentenceRange(totalSentences: number): { target: number; min: number; max: number } {
-  return {
-    target: clampInt(
-      Math.round(totalSentences * SEED_LENGTH_RATIO),
-      SYNOPSIS_SENTENCES_MIN,
-      SYNOPSIS_SENTENCES_MAX
-    ),
-    min: SYNOPSIS_SENTENCES_MIN,
-    max: SYNOPSIS_SENTENCES_MAX,
-  };
+function synopsisTargetSentences(totalSentences: number): number {
+  return Math.max(SYNOPSIS_SENTENCES_MIN, Math.round(totalSentences * SEED_LENGTH_RATIO));
 }
 
 /** Target sentence count for one chapter seed (~10% of that chapter, never longer than the chapter). */
-function chapterSeedSentenceRange(targetSentences: number): { target: number; min: number; max: number } {
+function chapterSeedTargetSentences(targetSentences: number): number {
   const chapterSentences = Math.max(1, targetSentences);
-  const min = Math.min(CHAPTER_SEED_SENTENCES_MIN, chapterSentences);
-  const max = Math.min(CHAPTER_SEED_SENTENCES_MAX, chapterSentences);
-  return {
-    target: clampInt(Math.round(chapterSentences * SEED_LENGTH_RATIO), min, max),
-    min,
-    max,
-  };
+  return Math.min(
+    chapterSentences,
+    Math.max(CHAPTER_SEED_SENTENCES_MIN, Math.round(chapterSentences * SEED_LENGTH_RATIO))
+  );
 }
 
-/** Prompt phrase for the synopsis length, e.g. "4 sentences (min 3, max 10; about 10% …)". */
+/** Prompt phrase for the synopsis length, e.g. "4 sentences (about 10% of the story's 36 sentence pairs)". */
 function synopsisLengthHint(totalSentences: number): string {
-  const { target, min, max } = synopsisSentenceRange(totalSentences);
-  return `${target} sentences (min ${min}, max ${max}; about 10% of the story's ${totalSentences} sentence pairs)`;
+  return `${synopsisTargetSentences(totalSentences)} sentences (about 10% of the story's ${totalSentences} sentence pairs)`;
 }
 
 /** Prompt phrase for a chapter seed length. */
 function chapterSeedLengthHint(targetSentences: number): string {
-  const { target, min, max } = chapterSeedSentenceRange(targetSentences);
-  return `${target} sentences (min ${min}, max ${max}; about 10% of the chapter's ${Math.max(1, targetSentences)} sentence pairs)`;
+  const chapterSentences = Math.max(1, targetSentences);
+  return `${chapterSeedTargetSentences(chapterSentences)} sentences (about 10% of the chapter's ${chapterSentences} sentence pairs)`;
 }
 
 /**
@@ -340,7 +325,7 @@ function chapterSeedLengthHint(targetSentences: number): string {
  * the chapter list below already states each chapter's sentence count.
  */
 function chapterSeedLengthRule(): string {
-  return `about 10% of that chapter's sentence count (typically ${CHAPTER_SEED_SENTENCES_MIN}–${CHAPTER_SEED_SENTENCES_MAX} sentences, and never more sentences than the chapter itself)`;
+  return `about 10% of that chapter's sentence count (and never more sentences than the chapter itself)`;
 }
 
 /** Coerces the AI character array into a clean cast (drops nameless entries). */
@@ -926,7 +911,7 @@ Rules:
 - "reply" must be in ${replyLangName}
 - "brief" is a short bullet list (at most 8 lines, at most 900 characters) of the author's CONFIRMED intent: goals, tone/style constraints, and per-chapter changes. Include only what the author explicitly asked for or accepted; never include your own unaccepted suggestions.
 - Only "brief" is applied when the author regenerates the plan: anything discussed but not written in "brief" will not be applied.
-- You CANNOT change the story structure: the number of chapters and the sentences per chapter are fixed template settings that regeneration does not touch. If the author wants such a change, tell them to edit those fields in the wizard themselves. Never promise or imply that you can apply it, and do not put structural changes in "brief".
+- You CANNOT change the story structure: the number of chapters and the sentences per chapter are fixed template settings that regeneration does not touch. The summary length is derived from that same template (about 10% of the planned sentences), so you cannot make the summary longer or shorter either. If the author wants such a change, tell them to edit the chapter and sentence counts in the wizard themselves. Never promise or imply that you can apply it, and do not put structural changes in "brief".
 - Return "brief": "" when no change has been agreed yet (for example in a review request)
 - Never write story prose, sentences, or dialogue
 - The story languages stay ${nativeName} (lang1) and ${learningName} (lang2); the synopsis and chapter premises below are author-owned context, not text to rewrite`;

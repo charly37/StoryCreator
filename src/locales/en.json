@@ -303,7 +303,7 @@
       "planning": "Planning the story…",
       "empty": "No outline yet — generate one to get a synopsis and chapter premises you can edit.",
       "synopsis": "Story summary ({{lang}})",
-      "synopsisHint": "The whole arc in a few sentences. Edit it freely — the chapters are written from this.",
+      "synopsisHint": "A summary of the whole arc, sized from your chapter plan. Edit it freely — the chapters are written from this.",
       "guidelineHint": "Style guideline applied when regenerating this outline and when writing the chapters.",
       "chatTitle": "Plan the next version with the AI",
       "chatHint": "The AI helps you clarify what to change and asks questions when your intent is unclear. Each message uses one AI call; the brief below is what gets applied when you regenerate. It cannot change the template — number of chapters or sentences per chapter — so edit those fields yourself if needed.",

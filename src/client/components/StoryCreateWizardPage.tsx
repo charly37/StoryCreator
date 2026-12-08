@@ -101,6 +101,9 @@ const DEFAULT_SENTENCES = 12;
 const MAX_CHAPTERS = 20;
 const MAX_CHARACTERS = 20;
 const POLL_INTERVAL_MS = 5000;
+/** Long free-text prompts start at 3 rows, grow while typing, then scroll at 10. */
+const GUIDELINE_MIN_ROWS = 3;
+const GUIDELINE_MAX_ROWS = 10;
 
 interface ChatMessage {
   role: 'user' | 'assistant';
@@ -706,6 +709,9 @@ const StoryCreateWizardPage: React.FC<StoryCreateWizardPageProps> = ({ user }) =
 
           <TextField
             fullWidth
+            multiline
+            minRows={GUIDELINE_MIN_ROWS}
+            maxRows={GUIDELINE_MAX_ROWS}
             label={t('editor.aiGuideline')}
             placeholder={t('editor.aiGuidelinePlaceholder')}
             helperText={t('editor.aiGuidelineHint')}
@@ -789,6 +795,8 @@ const StoryCreateWizardPage: React.FC<StoryCreateWizardPageProps> = ({ user }) =
               <TextField
                 size="small"
                 fullWidth
+                multiline
+                minRows={2}
                 label={t('editor.characterAppearance')}
                 placeholder={t('editor.characterAppearancePlaceholder')}
                 value={character.appearance}
@@ -991,7 +999,8 @@ const StoryCreateWizardPage: React.FC<StoryCreateWizardPageProps> = ({ user }) =
               <TextField
                 fullWidth
                 multiline
-                minRows={2}
+                minRows={GUIDELINE_MIN_ROWS}
+                maxRows={GUIDELINE_MAX_ROWS}
                 label={t('editor.aiGuideline')}
                 placeholder={t('editor.aiGuidelinePlaceholder')}
                 helperText={t('wizard.outline.guidelineHint')}
