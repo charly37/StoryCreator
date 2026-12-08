@@ -311,6 +311,8 @@
       "chatPlaceholder": "Répondez à l'IA ou décrivez ce que vous voulez changer…",
       "chatSend": "Envoyer",
       "chatThinking": "L'IA réfléchit…",
+      "chatRegenerated": "Plan régénéré — l'IA commente maintenant la version actuelle",
+      "chatAppliedBrief": "Brief appliqué",
       "briefLabel": "Brief pour la prochaine version",
       "briefEmpty": "Discutez avec l'IA jusqu'à ce qu'un brief concret apparaisse ici. « Ajuster avec l'IA » reste désactivé jusque-là.",
       "generate": "Générer le plan",

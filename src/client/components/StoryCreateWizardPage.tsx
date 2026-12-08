@@ -110,6 +110,16 @@ interface ChatMessage {
   content: string;
 }
 
+/** Round separator: the plan was regenerated with this brief. */
+interface ChatRegeneratedMarker {
+  kind: 'regenerated';
+  brief: string;
+}
+
+type ChatEntry = ChatMessage | ChatRegeneratedMarker;
+
+const isChatMessage = (entry: ChatEntry): entry is ChatMessage => 'role' in entry;
+
 /** Marks an outline job started in this tab so its AI review runs exactly once. */
 const autoReviewPendingKey = (storyId: string) => `storyCreator.wizardAutoReview.${storyId}`;
 
@@ -164,10 +174,17 @@ const StoryCreateWizardPage: React.FC<StoryCreateWizardPageProps> = ({ user }) =
   const [synopsisLang2, setSynopsisLang2] = useState('');
   const [chapterEdits, setChapterEdits] = useState<ChapterEdits[]>([]);
   // --- rewrite-planning chat (client-side only by design) ---
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  /** Everything shown to the author, including round separators. */
+  const [chatEntries, setChatEntries] = useState<ChatEntry[]>([]);
+  /** Messages of the current round only — the context actually sent to the AI. */
+  const [chatRound, setChatRound] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [chatBusy, setChatBusy] = useState(false);
   const [outlineBrief, setOutlineBrief] = useState('');
+  /** Brief that already produced the current plan; sent with every chat request. */
+  const [appliedBrief, setAppliedBrief] = useState('');
+  /** Captured when a regeneration starts, consumed once the job finishes. */
+  const pendingAppliedBrief = useRef('');
   const hydratedKey = useRef('');
   const chatListRef = useRef<HTMLDivElement | null>(null);
 
@@ -263,7 +280,7 @@ const StoryCreateWizardPage: React.FC<StoryCreateWizardPageProps> = ({ user }) =
   useEffect(() => {
     const list = chatListRef.current;
     if (list) list.scrollTop = list.scrollHeight;
-  }, [chatMessages, chatBusy]);
+  }, [chatEntries, chatBusy]);
 
   // After an outline run started in this tab, ask the AI for suggestions once.
   // Reloads never trigger a hidden AI call: the flag is consumed and session-scoped.
@@ -272,11 +289,20 @@ const StoryCreateWizardPage: React.FC<StoryCreateWizardPageProps> = ({ user }) =
     const key = autoReviewPendingKey(story._id);
     if (!sessionStorage.getItem(key)) return;
     sessionStorage.removeItem(key);
+    const applied = pendingAppliedBrief.current;
+    pendingAppliedBrief.current = '';
     if (story.generationError) return;
+
+    // A regeneration starts a new round: the previous debate is already baked into
+    // the plan, so its messages are shown but no longer sent. The applied brief
+    // carries the confirmed intent forward.
+    setAppliedBrief(applied);
+    setChatRound([]);
+    if (applied) setChatEntries((prev) => [...prev, { kind: 'regenerated', brief: applied }]);
     setOutlineBrief('');
     // Use the persisted synopsis, not the hydrated mirror: mirrors update a render later.
     const synopsis = story.outline?.synopsis;
-    if (synopsis?.lang1?.trim() || synopsis?.lang2?.trim()) void requestAutoReview();
+    if (synopsis?.lang1?.trim() || synopsis?.lang2?.trim()) void requestAutoReview([], applied);
   }, [story, id]);
 
   const request = async (url: string, init?: RequestInit) => {
@@ -400,8 +426,13 @@ const StoryCreateWizardPage: React.FC<StoryCreateWizardPageProps> = ({ user }) =
     if (!story || chatBusy) return;
     setBusy(true);
     setError('');
+    // Remembered until the job finishes so the next round can tell the AI what was applied.
+    pendingAppliedBrief.current = withFeedback ? outlineBrief.trim() : '';
     try {
-      if (!(await saveOutlineEdits())) return;
+      if (!(await saveOutlineEdits())) {
+        pendingAppliedBrief.current = '';
+        return;
+      }
       const res = await request(`/api/stories/${story._id}/outline`, {
         method: 'POST',
         body: JSON.stringify({
@@ -411,25 +442,28 @@ const StoryCreateWizardPage: React.FC<StoryCreateWizardPageProps> = ({ user }) =
         }),
       });
       if (!res.ok) {
+        pendingAppliedBrief.current = '';
         reportFailure(res.data, t('wizard.errors.outlineFailed'));
         return;
       }
       sessionStorage.setItem(autoReviewPendingKey(story._id), '1');
       await fetchStory();
     } catch {
+      pendingAppliedBrief.current = '';
       setError(t('wizard.errors.generic'));
     } finally {
       setBusy(false);
     }
   };
 
-  const postChat = async (messages: ChatMessage[], mode: 'chat' | 'review') => {
+  const postChat = async (messages: ChatMessage[], mode: 'chat' | 'review', applied: string) => {
     if (!story) return null;
     const res = await request(`/api/stories/${story._id}/outline/chat`, {
       method: 'POST',
       body: JSON.stringify({
         messages,
         mode,
+        ...(applied ? { appliedBrief: applied } : {}),
         model: outlineAiModel,
         effort: effortForRequest(outlineAiModel, outlineEffort),
         locale: i18n.language?.startsWith('fr') ? 'fr' : 'en',
@@ -445,12 +479,13 @@ const StoryCreateWizardPage: React.FC<StoryCreateWizardPageProps> = ({ user }) =
     };
   };
 
-  const requestAutoReview = async () => {
+  const requestAutoReview = async (messages: ChatMessage[], applied: string) => {
     setChatBusy(true);
     try {
-      const result = await postChat(chatMessages, 'review');
+      const result = await postChat(messages, 'review', applied);
       if (result?.reply) {
-        setChatMessages((prev) => [...prev, { role: 'assistant', content: result.reply }]);
+        setChatRound((prev) => [...prev, { role: 'assistant', content: result.reply }]);
+        setChatEntries((prev) => [...prev, { role: 'assistant', content: result.reply }]);
       }
     } catch {
       setError(t('wizard.errors.generic'));
@@ -463,15 +498,17 @@ const StoryCreateWizardPage: React.FC<StoryCreateWizardPageProps> = ({ user }) =
     if (!story || chatBusy || busy || story.generating) return;
     const content = chatInput.trim();
     if (!content) return;
-    const next: ChatMessage[] = [...chatMessages, { role: 'user', content }];
-    setChatMessages(next);
+    const next: ChatMessage[] = [...chatRound, { role: 'user', content }];
+    setChatRound(next);
+    setChatEntries((prev) => [...prev, { role: 'user', content }]);
     setChatInput('');
     setChatBusy(true);
     setError('');
     try {
-      const result = await postChat(next, 'chat');
+      const result = await postChat(next, 'chat', appliedBrief);
       if (!result) return;
-      setChatMessages((prev) => [...prev, { role: 'assistant', content: result.reply }]);
+      setChatRound((prev) => [...prev, { role: 'assistant', content: result.reply }]);
+      setChatEntries((prev) => [...prev, { role: 'assistant', content: result.reply }]);
       setOutlineBrief(result.brief);
     } catch {
       setError(t('wizard.errors.generic'));
@@ -540,9 +577,12 @@ const StoryCreateWizardPage: React.FC<StoryCreateWizardPageProps> = ({ user }) =
         reportFailure(res.data, t('wizard.errors.generic'));
         return;
       }
-      setChatMessages([]);
+      setChatEntries([]);
+      setChatRound([]);
       setChatInput('');
       setOutlineBrief('');
+      setAppliedBrief('');
+      pendingAppliedBrief.current = '';
       await fetchStory();
     } finally {
       setBusy(false);
@@ -1040,31 +1080,57 @@ const StoryCreateWizardPage: React.FC<StoryCreateWizardPageProps> = ({ user }) =
                   bgcolor: 'background.default',
                 }}
               >
-                {chatMessages.length === 0 && !chatBusy ? (
+                {chatEntries.length === 0 && !chatBusy ? (
                   <Typography variant="body2" color="text.secondary">
                     {t('wizard.outline.chatEmpty')}
                   </Typography>
                 ) : (
-                  chatMessages.map((message, index) => (
-                    <Box
-                      key={`${message.role}-${index}`}
-                      sx={{
-                        alignSelf: message.role === 'user' ? 'flex-end' : 'flex-start',
-                        maxWidth: { xs: '92%', sm: '85%' },
-                        px: 1.5,
-                        py: 1,
-                        borderRadius: 2,
-                        bgcolor: message.role === 'user' ? 'primary.main' : 'background.paper',
-                        color: message.role === 'user' ? 'primary.contrastText' : 'text.primary',
-                        border: message.role === 'user' ? 'none' : '1px solid',
-                        borderColor: 'divider',
-                      }}
-                    >
-                      <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
-                        {message.content}
-                      </Typography>
-                    </Box>
-                  ))
+                  chatEntries.map((entry, index) =>
+                    isChatMessage(entry) ? (
+                      <Box
+                        key={`msg-${index}`}
+                        sx={{
+                          alignSelf: entry.role === 'user' ? 'flex-end' : 'flex-start',
+                          maxWidth: { xs: '92%', sm: '85%' },
+                          px: 1.5,
+                          py: 1,
+                          borderRadius: 2,
+                          bgcolor: entry.role === 'user' ? 'primary.main' : 'background.paper',
+                          color: entry.role === 'user' ? 'primary.contrastText' : 'text.primary',
+                          border: entry.role === 'user' ? 'none' : '1px solid',
+                          borderColor: 'divider',
+                        }}
+                      >
+                        <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                          {entry.content}
+                        </Typography>
+                      </Box>
+                    ) : (
+                      <Box key={`regen-${index}`} sx={{ alignSelf: 'stretch' }}>
+                        <Divider sx={{ mb: 1 }}>
+                          <Typography variant="caption" color="text.secondary">
+                            {t('wizard.outline.chatRegenerated')}
+                          </Typography>
+                        </Divider>
+                        <Box
+                          sx={{
+                            border: '1px dashed',
+                            borderColor: 'divider',
+                            borderRadius: 2,
+                            p: 1.5,
+                            bgcolor: 'background.paper',
+                          }}
+                        >
+                          <Typography variant="caption" sx={{ fontWeight: 600, display: 'block', mb: 0.5 }}>
+                            {t('wizard.outline.chatAppliedBrief')}
+                          </Typography>
+                          <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                            {entry.brief}
+                          </Typography>
+                        </Box>
+                      </Box>
+                    )
+                  )
                 )}
                 {chatBusy && (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>

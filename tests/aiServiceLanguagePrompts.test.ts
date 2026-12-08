@@ -92,13 +92,27 @@ test('visible AI-authored notes follow the FROM language', async () => {
       characters: [],
       chapterSpecs: [{ title: { lang1: '', lang2: '' }, seed: '', targetSentences: 8 }],
     });
+    // New round after a regeneration: the applied brief must reach the prompt with no messages.
+    await aiService.chatAboutOutline({
+      seed: 'Une horloge oubliée sonne à minuit.',
+      nativeLanguage: 'fr',
+      learningLanguage: 'pt',
+      level: 'beginner',
+      synopsis: { lang1: 'Une horloge sonne.', lang2: 'Um relógio toca.' },
+      appliedBrief: '- Chapitre 2 : rendre la fin plus joyeuse',
+      characters: [],
+      chapterSpecs: [{ title: { lang1: '', lang2: '' }, seed: '', targetSentences: 8 }],
+      messages: [],
+      mode: 'review',
+      replyLanguage: 'fr',
+    });
   } finally {
     globalThis.fetch = originalFetch;
     if (originalApiKey === undefined) delete process.env.OPEN_AI_KEY;
     else process.env.OPEN_AI_KEY = originalApiKey;
   }
 
-  assert.equal(requests.length, 8);
+  assert.equal(requests.length, 9);
   assert.match(requests[0].system, /chapter seeds are internal authoring notes in French/i);
   assert.match(requests[0].system, /description.*in French/i);
   assert.match(requests[0].system, /appearance.*in French/i);
@@ -117,4 +131,8 @@ test('visible AI-authored notes follow the FROM language', async () => {
   assert.match(requests[6].system, /10 sentences \(about 10% of the chapter's 100 sentence pairs\)/);
   assert.match(requests[7].system, /3 sentences \(about 10% of the story's 8 sentence pairs\)/);
   assert.match(requests[7].system, /2 sentences \(about 10% of the chapter's 8 sentence pairs\)/);
+  assert.match(requests[8].user, /Already applied \(do not propose again\)/);
+  assert.match(requests[8].user, /rendre la fin plus joyeuse/);
+  assert.match(requests[8].system, /never propose it again and never repeat it in "brief"/i);
+  assert.match(requests[8].system, /do not repeat anything that is already applied/i);
 });

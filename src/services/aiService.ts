@@ -98,6 +98,8 @@ export interface OutlineChatOptions {
   level: string;
   aiGuideline?: string;
   synopsis: { lang1: string; lang2: string };
+  /** Brief that already produced the current plan ('' on the first round). */
+  appliedBrief?: string;
   characters: CharacterSpec[];
   chapterSpecs: OutlineChapterSpec[];
   messages: OutlineChatMessage[];
@@ -871,6 +873,9 @@ Rules:
     const nativeName = languageName(options.nativeLanguage);
     const learningName = languageName(options.learningLanguage);
     const replyLangName = languageName(options.replyLanguage);
+    // The brief that already produced this plan ('' on the first round). A new
+    // round is normally sent with no messages, so this is what keeps continuity.
+    const appliedBrief = (options.appliedBrief ?? '').trim().slice(0, 1200);
 
     const chapterList = options.chapterSpecs
       .map(
@@ -888,7 +893,11 @@ Rules:
 
     const modeInstruction =
       options.mode === 'review'
-        ? `This is a REVIEW request: the plan was just produced. Give 3 to 5 concrete improvement ideas (name the chapter and the reason) and 2 to 3 important questions whose answers would make the next version better. Set "brief" to an empty string — nothing has been agreed yet.`
+        ? `This is a REVIEW request: the plan was just produced. Give 3 to 5 concrete improvement ideas (name the chapter and the reason) and 2 to 3 important questions whose answers would make the next version better. Set "brief" to an empty string — nothing has been agreed yet.${
+            appliedBrief
+              ? `\nThis plan was rewritten to apply the brief of the previous round: judge the CURRENT version and do not repeat anything that is already applied.`
+              : ''
+          }`
         : `This is a DISCUSSION: help the author decide what to change in the next version. Ask at most 3 targeted questions when the intent is unclear, and propose concrete options (which chapter, what change, why) instead of vague advice.`;
 
     const systemPrompt = `You are the author's planning partner for the next version of a bilingual parallel-text story.
@@ -910,7 +919,11 @@ Return a JSON object with exactly this structure — no extra text or markdown:
 Rules:
 - "reply" must be in ${replyLangName}
 - "brief" is a short bullet list (at most 8 lines, at most 900 characters) of the author's CONFIRMED intent: goals, tone/style constraints, and per-chapter changes. Include only what the author explicitly asked for or accepted; never include your own unaccepted suggestions.
-- Only "brief" is applied when the author regenerates the plan: anything discussed but not written in "brief" will not be applied.
+- Only "brief" is applied when the author regenerates the plan: anything discussed but not written in "brief" will not be applied.${
+      appliedBrief
+        ? `\n- The plan below was already regenerated to apply a previous brief. Everything listed under "Already applied" is done: never propose it again and never repeat it in "brief". "brief" must contain only new or still-open intent.`
+        : ''
+    }
 - You CANNOT change the story structure: the number of chapters and the sentences per chapter are fixed template settings that regeneration does not touch. The summary length is derived from that same template (about 10% of the planned sentences), so you cannot make the summary longer or shorter either. If the author wants such a change, tell them to edit the chapter and sentence counts in the wizard themselves. Never promise or imply that you can apply it, and do not put structural changes in "brief".
 - Return "brief": "" when no change has been agreed yet (for example in a review request)
 - Never write story prose, sentences, or dialogue
@@ -921,6 +934,11 @@ Rules:
       `Current synopsis:\n- lang1 (${nativeName}): ${options.synopsis.lang1 || '(empty)'}\n- lang2 (${learningName}): ${options.synopsis.lang2 || '(empty)'}`,
       `Characters:\n${castList}`,
       `Chapter plan:\n${chapterList}`,
+      ...(appliedBrief
+        ? [
+            `Plan status: the plan above is the CURRENT version, regenerated from the previous round's brief.\nAlready applied (do not propose again):\n${appliedBrief}`,
+          ]
+        : []),
       `Conversation so far:\n${transcript}`,
     ].join('\n\n');
 

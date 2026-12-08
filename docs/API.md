@@ -357,10 +357,13 @@ Returns `400` when the seed is blank or the story has no chapters.
 *Auth + creator access + author.* Synchronous **rewrite-planning discussion**. Unlike the stage
 endpoints below, it runs no job: `generating` stays `false` and there is no `202`.
 
-**Body:** `{ messages: [{ role: "user" | "assistant", content }], mode?: "chat" | "review", model?, effort?, locale? }`
+**Body:** `{ messages: [{ role: "user" | "assistant", content }], mode?: "chat" | "review", model?, effort?, locale?, appliedBrief? }`
 
 - The transcript lives **client-side only** (nothing is persisted); the server caps it at 20 messages
   of 2000 characters each.
+- `appliedBrief` (optional, 1200 characters max) is the brief that already produced the current plan.
+  The wizard sends it after a regeneration, together with an empty transcript for the new round, so the
+  prompt can state that those items are already applied and must not be proposed again.
 - Returns `200 { reply, brief }`. `reply` is the message shown to the author, written in `locale`
   (`en` fallback, `fr` supported). `brief` is a short structured summary of the **intent the author
   actually confirmed** for the next version — empty until a change is agreed. The client sends it as

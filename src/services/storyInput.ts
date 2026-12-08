@@ -170,6 +170,14 @@ export function sanitizeChatMessages(input: unknown): SanitizedChatMessage[] {
   return messages.slice(-MAX_OUTLINE_CHAT_MESSAGES);
 }
 
+/**
+ * The brief that produced the current plan. The wizard sends it with the next
+ * chat round so the AI knows what is already applied and stops re-proposing it.
+ */
+export function sanitizeAppliedBrief(input: unknown): string {
+  return trimString(input).slice(0, MAX_OUTLINE_CHAT_BRIEF_LENGTH);
+}
+
 /** Unknown/absent values fall back to 'quick' so the one-shot path stays the default. */
 export function sanitizeGenerationMode(input: unknown): ParsedGenerationMode {
   return input === 'staged' ? 'staged' : 'quick';

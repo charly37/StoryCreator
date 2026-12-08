@@ -28,6 +28,7 @@ import {
   MAX_CHAPTERS_PER_STORY,
   MAX_OUTLINE_FEEDBACK_LENGTH,
   sanitizeAIGuideline,
+  sanitizeAppliedBrief,
   sanitizeCharacters,
   sanitizeChatMessages,
   sanitizeGenerationMode,
@@ -683,6 +684,7 @@ router.post(
         messages,
         mode,
         replyLanguage,
+        appliedBrief: sanitizeAppliedBrief(req.body?.appliedBrief),
         model: selection.model,
         effort: selection.effort,
       });

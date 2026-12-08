@@ -41,6 +41,11 @@ export interface OutlineChatInput {
   mode: OutlineChatMode;
   /** UI language code (e.g. `en`/`fr`) used for the assistant reply. */
   replyLanguage: string;
+  /**
+   * Brief that already produced the current plan (empty on the first round).
+   * Passed to the prompt so the AI does not re-propose applied changes.
+   */
+  appliedBrief?: string;
   model?: string;
   effort?: ReasoningEffort | '';
 }
@@ -78,6 +83,7 @@ export async function replyToOutlineChat(
       lang1: story.outline?.synopsis?.lang1 ?? '',
       lang2: story.outline?.synopsis?.lang2 ?? '',
     },
+    appliedBrief: input.appliedBrief ?? '',
     characters: story.characters,
     chapterSpecs,
     messages: input.messages,
@@ -97,6 +103,7 @@ export async function replyToOutlineChat(
       storyId: String(story._id),
       mode: input.mode,
       messageCount: input.messages.length,
+      appliedBriefChars: (input.appliedBrief ?? '').length,
       replyChars: result.reply.length,
       briefChars: brief.length,
     },

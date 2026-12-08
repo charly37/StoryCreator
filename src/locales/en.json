@@ -311,6 +311,8 @@
       "chatPlaceholder": "Answer the AI or describe what you want to change…",
       "chatSend": "Send",
       "chatThinking": "The AI is thinking…",
+      "chatRegenerated": "Plan regenerated — the AI now reviews the current version",
+      "chatAppliedBrief": "Applied brief",
       "briefLabel": "Brief for the next version",
       "briefEmpty": "Discuss with the AI until a concrete brief appears here. « Adjust with AI » stays disabled until then.",
       "generate": "Generate outline",
