@@ -1,9 +1,8 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Box, Container, Typography, Card, CardContent, CardActions, Button,
-  Chip, CircularProgress, Alert, Dialog, DialogTitle, DialogContent,
-  DialogContentText, DialogActions, Snackbar, Tab, Tabs, Tooltip,
+  Box, Container, Typography, Button, Chip, CircularProgress, Alert, Dialog,
+  DialogTitle, DialogContent, DialogContentText, DialogActions, Snackbar, Tab, Tabs, Tooltip,
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import AddIcon from '@mui/icons-material/Add';
@@ -13,9 +12,17 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import RateReviewIcon from '@mui/icons-material/RateReview';
 import RecordVoiceOverIcon from '@mui/icons-material/RecordVoiceOver';
 import { useTranslation } from 'react-i18next';
-import { getLanguageName } from '../utils/languages';
-import { getAIModelLabel } from '../utils/aiModels';
-import { formatSeedPreview } from '../utils/seedPreview';
+import StoryCard, { StoryMenuAction } from './storyBrowser/StoryCard';
+import StoryCollection from './storyBrowser/StoryCollection';
+import StoryFiltersBar from './storyBrowser/StoryFiltersBar';
+import StoryViewToggle from './storyBrowser/StoryViewToggle';
+import { useStoryViewMode } from '../hooks/useStoryViewMode';
+import {
+  EMPTY_STORY_FILTERS,
+  hasActiveStoryFilters,
+  matchesStoryFilters,
+  StoryFilterValues,
+} from '../utils/storyFilters';
 import { formatRelativeDate } from '../utils/relativeDate';
 import { cloneStory } from '../utils/cloneStory';
 import {
@@ -27,45 +34,19 @@ import {
   TtsRequestSummary,
 } from '../utils/ttsRequests';
 import { AppUser } from '../App';
-
-interface StoryCard {
-  _id: string;
-  title: { lang1: string; lang2: string };
-  nativeLanguage: string;
-  learningLanguage: string;
-  level: string;
-  aiModel?: string;
-  aiReasoningEffort?: string;
-  sentenceCount: number;
-  published: boolean;
-  generating: boolean;
-  isAIGenerated: boolean;
-  creationSource?: 'ui' | 'api';
-  createdViaApiKeyName?: string;
-  seed: string;
-  aiCallCount: number;
-  updatedAt: string;
-  // Staged (interactive) authoring — absent on quick/API stories.
-  generationMode?: 'quick' | 'staged';
-  stage?: 'setup' | 'outline' | 'chapters' | 'validation' | 'ready';
-  jobProgress?: { done?: number; total?: number; currentLabel?: string };
-}
-
-const LEVEL_COLOR: Record<string, 'success' | 'warning' | 'error'> = {
-  beginner: 'success',
-  intermediate: 'warning',
-  advanced: 'error',
-};
+import type { StorySummary } from '../types/storySummary';
 
 const MyStoriesPage: React.FC<{ user: AppUser }> = ({ user }) => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
 
-  const [stories, setStories] = useState<StoryCard[]>([]);
+  const [viewMode, setViewMode] = useStoryViewMode();
+  const [stories, setStories] = useState<StorySummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tab, setTab] = useState(0);
-  const [deleteTarget, setDeleteTarget] = useState<StoryCard | null>(null);
+  const [filters, setFilters] = useState<StoryFilterValues>(EMPTY_STORY_FILTERS);
+  const [deleteTarget, setDeleteTarget] = useState<StorySummary | null>(null);
   const [snackbar, setSnackbar] = useState('');
   const [cloningId, setCloningId] = useState<string | null>(null);
   const [requestingId, setRequestingId] = useState<string | null>(null);
@@ -95,7 +76,7 @@ const MyStoriesPage: React.FC<{ user: AppUser }> = ({ user }) => {
     try {
       const res = await fetch('/api/stories/mine');
       if (!res.ok) throw new Error('Failed to fetch');
-      const data: StoryCard[] = await res.json();
+      const data: StorySummary[] = await res.json();
       setStories(data);
       void loadAudioStatus(data.map((story) => story._id));
     } catch {
@@ -146,7 +127,7 @@ const MyStoriesPage: React.FC<{ user: AppUser }> = ({ user }) => {
     }
   };
 
-  const handleClone = async (story: StoryCard) => {
+  const handleClone = async (story: StorySummary) => {
     setCloningId(story._id);
     try {
       const result = await cloneStory(story._id);
@@ -164,7 +145,7 @@ const MyStoriesPage: React.FC<{ user: AppUser }> = ({ user }) => {
     }
   };
 
-  const handleRequestAudio = async (story: StoryCard) => {
+  const handleRequestAudio = async (story: StorySummary) => {
     setRequestingId(story._id);
     try {
       const result = await requestAudio(story._id);
@@ -194,7 +175,7 @@ const MyStoriesPage: React.FC<{ user: AppUser }> = ({ user }) => {
     }
   };
 
-  const handleTogglePublish = async (story: StoryCard) => {
+  const handleTogglePublish = async (story: StorySummary) => {
     try {
       const res = await fetch(`/api/stories/${story._id}/publish`, { method: 'POST' });
       const data = await res.json();
@@ -211,15 +192,73 @@ const MyStoriesPage: React.FC<{ user: AppUser }> = ({ user }) => {
     }
   };
 
-  const filtered = stories.filter((s) => {
-    if (tab === 1) return !s.published;
-    if (tab === 2) return s.published;
-    return true;
+  const filtered = stories.filter((story) => {
+    if (tab === 1 && story.published) return false;
+    if (tab === 2 && !story.published) return false;
+    return matchesStoryFilters(story, filters);
   });
+
+  const storyMeta = (story: StorySummary) => {
+    const aiPart = (story.aiCallCount ?? 0) > 0 || story.isAIGenerated
+      ? ` · ${t('stories.aiCalls', { count: Math.max(story.aiCallCount ?? 0, story.isAIGenerated ? 1 : 0) })}`
+      : '';
+    return `${t('myStories.sentences', { count: story.sentenceCount })} · ${t('stories.updatedAgo', { when: formatRelativeDate(story.updatedAt, i18n.language) })}${aiPart}`;
+  };
+
+  const storyMenuActions = (story: StorySummary): StoryMenuAction[] => {
+    const actions: StoryMenuAction[] = [];
+
+    if (story.isAIGenerated || !!story.seed) {
+      actions.push({
+        key: 'review',
+        label: t('myStories.review'),
+        icon: <RateReviewIcon fontSize="small" />,
+        onClick: () => navigate(`/review/${story._id}`),
+        disabled: story.sentenceCount === 0 || story.generating,
+      });
+    }
+
+    actions.push({
+      key: 'publish',
+      label: story.published ? t('common.unpublish') : t('common.publish'),
+      color: story.published ? 'warning' : 'success',
+      onClick: () => { void handleTogglePublish(story); },
+    });
+
+    actions.push({
+      key: 'audio',
+      label: requestingId === story._id
+        ? t('audio.requesting')
+        : audioStatus[story._id] === 'failed'
+          ? t('audio.retryAudio')
+          : t('common.requestAudio'),
+      icon: <RecordVoiceOverIcon fontSize="small" />,
+      onClick: () => { void handleRequestAudio(story); },
+      disabled: !user.canCreateStories || story.sentenceCount === 0 || story.generating || requestingId === story._id,
+    });
+
+    actions.push({
+      key: 'clone',
+      label: t('common.clone'),
+      icon: <ContentCopyIcon fontSize="small" />,
+      onClick: () => { void handleClone(story); },
+      disabled: !user.canCreateStories || story.generating || cloningId === story._id,
+    });
+
+    actions.push({
+      key: 'delete',
+      label: t('common.delete'),
+      icon: <DeleteIcon fontSize="small" />,
+      color: 'error',
+      onClick: () => setDeleteTarget(story),
+    });
+
+    return actions;
+  };
 
   return (
     <Box sx={{ pt: 10, pb: 6, bgcolor: 'background.default', minHeight: '100vh' }}>
-      <Container maxWidth="md">
+      <Container maxWidth="lg">
         <Box
           sx={{
             display: 'flex',
@@ -277,11 +316,17 @@ const MyStoriesPage: React.FC<{ user: AppUser }> = ({ user }) => {
           <Tab label={t('myStories.published')} />
         </Tabs>
 
+        <StoryFiltersBar
+          filters={filters}
+          onChange={setFilters}
+          endSlot={<StoryViewToggle value={viewMode} onChange={setViewMode} />}
+        />
+
         {loading ? (
           <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
             <CircularProgress />
           </Box>
-        ) : filtered.length === 0 ? (
+        ) : stories.length === 0 ? (
           <Box sx={{ textAlign: 'center', py: 6 }}>
             <Typography color="text.secondary" gutterBottom>{t('myStories.noStories')}</Typography>
             <Tooltip title={user.canCreateStories ? '' : t('creatorAccess.tooltip')}>
@@ -297,176 +342,100 @@ const MyStoriesPage: React.FC<{ user: AppUser }> = ({ user }) => {
               </span>
             </Tooltip>
           </Box>
+        ) : filtered.length === 0 ? (
+          <Box sx={{ textAlign: 'center', py: 6 }}>
+            <Typography color="text.secondary" gutterBottom>
+              {hasActiveStoryFilters(filters) ? t('myStories.noResults') : t('myStories.emptyView')}
+            </Typography>
+            {hasActiveStoryFilters(filters) && (
+              <Button variant="outlined" onClick={() => setFilters(EMPTY_STORY_FILTERS)}>
+                {t('myStories.clearFilters')}
+              </Button>
+            )}
+          </Box>
         ) : (
-          filtered.map((story) => (
-            <Card key={story._id} elevation={2} sx={{ mb: 2 }}>
-              <CardContent>
-                <Box sx={{ display: 'flex', gap: 1, mb: 1, flexWrap: 'wrap' }}>
-                  <Chip label={t(`levels.${story.level}`)} color={LEVEL_COLOR[story.level] ?? 'default'} size="small" />
-                  <Chip
-                    label={`${getLanguageName(story.nativeLanguage)} → ${getLanguageName(story.learningLanguage)}`}
-                    size="small" variant="outlined"
-                  />
-                  <Chip
-                    label={
-                      story.isAIGenerated
-                        ? t('stories.aiModelTag', { model: getAIModelLabel(story.aiModel, story.aiReasoningEffort) })
-                        : t('stories.manualTag')
-                    }
-                    size="small"
-                    color={story.isAIGenerated ? 'info' : 'default'}
-                    variant="outlined"
-                  />
-                  <Chip
-                    label={story.published ? t('editor.published') : t('editor.draft')}
-                    color={story.published ? 'success' : 'default'}
-                    size="small"
-                    variant={story.published ? 'filled' : 'outlined'}
-                  />
-                  {story.creationSource === 'api' && story.createdViaApiKeyName && (
+          <StoryCollection
+            stories={filtered}
+            mode={viewMode}
+            renderCard={(story) => (
+              <StoryCard
+                story={story}
+                mode={viewMode}
+                fallbackTitle={story.generating ? t('myStories.untitledGenerating') : t('myStories.untitled')}
+                meta={storyMeta(story)}
+                badges={(
+                  <>
                     <Chip
-                      label={t('stories.apiSourceTag', { keyName: story.createdViaApiKeyName })}
-                      color="secondary"
+                      label={story.published ? t('editor.published') : t('editor.draft')}
+                      color={story.published ? 'success' : 'default'}
                       size="small"
-                      variant="outlined"
+                      variant={story.published ? 'filled' : 'outlined'}
                     />
-                  )}
-                  {story.generating && (
-                    <Chip
-                      icon={<AutoAwesomeIcon fontSize="small" />}
-                      label={t('myStories.generating')}
-                      color="secondary"
-                      size="small"
-                      variant="outlined"
-                    />
-                  )}
-                  {story.generationMode === 'staged' && story.stage && story.stage !== 'ready' && (
-                    <Chip
-                      label={
-                        story.stage === 'chapters' && story.jobProgress?.total
-                          ? `${t('wizard.stageLabels.chapters')} ${story.jobProgress.done ?? 0}/${story.jobProgress.total}`
-                          : t(`wizard.stageLabels.${story.stage}`)
-                      }
-                      color="info"
-                      size="small"
-                      variant="outlined"
-                    />
-                  )}
-                  {audioStatus[story._id] && (
-                    <Tooltip title={audioFailureHint(story._id)}>
+                    {story.generating && (
                       <Chip
-                        icon={<RecordVoiceOverIcon fontSize="small" />}
-                        label={t(`audio.status.${audioStatus[story._id]}`)}
-                        color={
-                          audioStatus[story._id] === 'failed'
-                            ? 'error'
-                            : audioStatus[story._id] === 'queued' || audioStatus[story._id] === 'processing'
-                              ? 'info'
-                              : 'default'
-                        }
+                        icon={<AutoAwesomeIcon fontSize="small" />}
+                        label={t('myStories.generating')}
+                        color="secondary"
                         size="small"
                         variant="outlined"
                       />
-                    </Tooltip>
-                  )}
-                </Box>
-                <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                  {story.title.lang1 || (story.generating ? t('myStories.untitledGenerating') : t('myStories.untitled'))}
-                </Typography>
-                <Typography
-                  variant="body2"
-                  color="text.secondary"
-                  sx={{
-                    mt: 0.5,
-                    mb: 0.5,
-                    display: '-webkit-box',
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: 'vertical',
-                    overflow: 'hidden',
-                  }}
-                >
-                  {formatSeedPreview(story.seed) || t('stories.seedUnavailable')}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {t('myStories.sentences', { count: story.sentenceCount })} · {t('stories.updatedAgo', { when: formatRelativeDate(story.updatedAt, i18n.language) })}{((story.aiCallCount ?? 0) > 0 || story.isAIGenerated) ? ` · ${t('stories.aiCalls', { count: Math.max(story.aiCallCount ?? 0, story.isAIGenerated ? 1 : 0) })}` : ''}
-                </Typography>
-              </CardContent>
-              <CardActions sx={{ px: 2, pb: 2, gap: 1, flexWrap: 'wrap' }}>
-                {story.generationMode === 'staged' && story.stage !== 'ready' && (
-                  <Button
-                    size="small"
-                    variant="contained"
-                    startIcon={<AutoAwesomeIcon />}
-                    onClick={() => navigate(`/create/${story._id}`)}
-                  >
-                    {t('wizard.continue')}
-                  </Button>
+                    )}
+                    {story.generationMode === 'staged' && story.stage && story.stage !== 'ready' && (
+                      <Chip
+                        label={
+                          story.stage === 'chapters' && story.jobProgress?.total
+                            ? `${t('wizard.stageLabels.chapters')} ${story.jobProgress.done ?? 0}/${story.jobProgress.total}`
+                            : t(`wizard.stageLabels.${story.stage}`)
+                        }
+                        color="info"
+                        size="small"
+                        variant="outlined"
+                      />
+                    )}
+                    {audioStatus[story._id] && (
+                      <Tooltip title={audioFailureHint(story._id)}>
+                        <Chip
+                          icon={<RecordVoiceOverIcon fontSize="small" />}
+                          label={t(`audio.status.${audioStatus[story._id]}`)}
+                          color={
+                            audioStatus[story._id] === 'failed'
+                              ? 'error'
+                              : audioStatus[story._id] === 'queued' || audioStatus[story._id] === 'processing'
+                                ? 'info'
+                                : 'default'
+                          }
+                          size="small"
+                          variant="outlined"
+                        />
+                      </Tooltip>
+                    )}
+                  </>
                 )}
-                <Button
-                  size="small" startIcon={<AutoStoriesIcon />}
-                  onClick={() => navigate(`/preview/${story._id}`)}
-                  disabled={story.sentenceCount === 0}
-                >
-                  {t('myStories.read')}
-                </Button>
-                {/* seed is the fallback for stories generated before isAIGenerated was added */}
-                {(story.isAIGenerated || !!story.seed) && (
-                  <Button
-                  size="small" startIcon={<RateReviewIcon />}
-                  onClick={() => navigate(`/review/${story._id}`)}
-                  disabled={story.sentenceCount === 0 || story.generating}
-                >
-                  {t('myStories.review')}
-                </Button>
+                primaryActions={(
+                  <>
+                    {story.generationMode === 'staged' && story.stage !== 'ready' && (
+                      <Button
+                        size="small"
+                        variant="contained"
+                        startIcon={<AutoAwesomeIcon />}
+                        onClick={() => navigate(`/create/${story._id}`)}
+                      >
+                        {t('wizard.continue')}
+                      </Button>
+                    )}
+                    <Button
+                      size="small" startIcon={<AutoStoriesIcon />}
+                      onClick={() => navigate(`/preview/${story._id}`)}
+                      disabled={story.sentenceCount === 0}
+                    >
+                      {t('myStories.read')}
+                    </Button>
+                  </>
                 )}
-                <Button
-                  size="small"
-                  color={story.published ? 'warning' : 'success'}
-                  onClick={() => handleTogglePublish(story)}
-                >
-                  {story.published ? t('common.unpublish') : t('common.publish')}
-                </Button>
-                <Tooltip title={user.canCreateStories ? '' : t('creatorAccess.tooltip')}>
-                  <span>
-                    <Button
-                      size="small" startIcon={<RecordVoiceOverIcon />}
-                      onClick={() => handleRequestAudio(story)}
-                      disabled={
-                        !user.canCreateStories ||
-                        story.sentenceCount === 0 ||
-                        story.generating ||
-                        requestingId === story._id
-                      }
-                    >
-                      {requestingId === story._id
-                        ? t('audio.requesting')
-                        : audioStatus[story._id] === 'failed'
-                          ? t('audio.retryAudio')
-                          : t('common.requestAudio')}
-                    </Button>
-                  </span>
-                </Tooltip>
-                <Tooltip title={user.canCreateStories ? '' : t('creatorAccess.tooltip')}>
-                  <span>
-                    <Button
-                      size="small" startIcon={<ContentCopyIcon />}
-                      onClick={() => handleClone(story)}
-                      disabled={!user.canCreateStories || story.generating || cloningId === story._id}
-                    >
-                      {t('common.clone')}
-                    </Button>
-                  </span>
-                </Tooltip>
-                <Button
-                  size="small" color="error" startIcon={<DeleteIcon />}
-                  onClick={() => setDeleteTarget(story)}
-                  sx={{ ml: { xs: 0, sm: 'auto' } }}
-                >
-                  {t('common.delete')}
-                </Button>
-              </CardActions>
-            </Card>
-          ))
+                menuActions={storyMenuActions(story)}
+              />
+            )}
+          />
         )}
       </Container>
 

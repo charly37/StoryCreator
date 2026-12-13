@@ -25,7 +25,8 @@
     "language": "Langue",
     "switchLanguage": "Changer de langue",
     "openMenu": "Ouvrir le menu",
-    "closeMenu": "Fermer le menu"
+    "closeMenu": "Fermer le menu",
+    "moreActions": "Plus d'actions"
   },
   "audio": {
     "requesting": "Demande en cours…",
@@ -131,6 +132,11 @@
     "filterLearningLang": "Langue à apprendre",
     "allLevels": "Tous les niveaux",
     "allLanguages": "Toutes les langues",
+    "filterAudio": "Avec audio",
+    "audioTag": "Audio",
+    "viewMode": "Affichage des histoires",
+    "viewGrid": "Vue grille",
+    "viewList": "Vue liste",
     "noResults": "Aucune histoire trouvée. Essayez d'ajuster vos filtres.",
     "aiModelTag": "IA : {{model}}",
     "manualTag": "Écriture manuelle",
@@ -378,7 +384,10 @@
     "sentences": "{{count}} phrases",
     "generating": "Génération en cours…",
     "read": "Lire",
-    "review": "Relire"
+    "review": "Relire",
+    "noResults": "Aucune histoire ne correspond à vos filtres.",
+    "emptyView": "Aucune histoire à afficher ici.",
+    "clearFilters": "Effacer les filtres"
   },
   "profile": {
     "title": "Mon profil",

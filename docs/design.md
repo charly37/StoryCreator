@@ -31,7 +31,9 @@ External clients
 
 ### 3. **Browse & Discovery**
 - Public browse page lists all published stories with pagination (12 per page).
-- Filters: native language, learning language, difficulty level, and free-text search (title + labels).
+- Filters: native language, learning language, difficulty level, free-text search (title + labels), and "with audio" (stories that have a TTS render).
+- Browse and My Stories share the same card grid/list layout, filter bar, and grid/list toggle (`src/client/components/storyBrowser/`). The toggle defaults to grid on desktop and list on phones, and the choice is remembered in `localStorage` (`storyCreator.viewMode`).
+- My Stories applies the same filters client-side (plus its All/Drafts/Published tabs); grid tiles keep primary actions visible and move the rest into an overflow menu, while list rows show every action inline.
 
 ### 4. **Internationalized UI**
 - The interface itself supports English and French via i18next.
@@ -190,6 +192,12 @@ src/client/
     Header.tsx       — Top navigation bar
     LandingPage.tsx  — Home / hero page
     StoriesPage.tsx  — Public browse with filters
+    MyStoriesPage.tsx   — User's drafts + published stories
+    storyBrowser/
+      StoryCard.tsx      — Shared story tile/row (badges, meta, primary + overflow actions)
+      StoryCollection.tsx — Responsive grid/list container
+      StoryFiltersBar.tsx — Search, language, level, and audio filters
+      StoryViewToggle.tsx — Grid/list switch
     StoryEditorPage.tsx — Story editor (seed, chapters, characters)
     StoryReviewPage.tsx — AI review (chapter/story regenerate, publish/unpublish)
     StoryPreviewPage.tsx — Pre-publish preview (wraps StoryReader)
@@ -200,10 +208,15 @@ src/client/
     RegisterPage.tsx
     ProfilePage.tsx     — Account details (username, email, member since, creator access)
     ApiKeysSection.tsx  — Self-service API key create / reveal-once / revoke
-    MyStoriesPage.tsx   — User's drafts + published stories
     AboutPage.tsx       — About (project story, GitHub link, creator-access note)
+  hooks/
+    useStoryViewMode.ts — Grid/list preference (localStorage, desktop/phone default)
+  types/
+    storySummary.ts     — List-view story shape (browse + mine)
   utils/
     languages.ts     — Supported language list
+    storyFilters.ts  — Shared filter values + client-side matching
+    storyLevels.ts   — Level list and chip colours
     readerLanguageMode.ts — Reader display mode (Both / Language 1 / Language 2),
                           localStorage preference, primary/secondary line resolution
 ```

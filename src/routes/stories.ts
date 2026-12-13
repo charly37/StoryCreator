@@ -1,5 +1,6 @@
 import express, { Request, Response, NextFunction } from 'express';
 import Story from '../models/Story';
+import TtsRender from '../models/TtsRender';
 import User from '../models/User';
 import { aiService, sanitizeSentences, sanitizeTitle } from '../services/aiService';
 import {
@@ -69,7 +70,17 @@ router.get('/mine', requireAuth, async (req: Request, res: Response) => {
     const stories = await Story.find({ authorId: req.session.userId })
       .select('-chapters.sentences')
       .sort({ updatedAt: -1 });
-    res.json(stories);
+
+    // Same audio signal as the public browse list, so the UI can filter on it.
+    const audioIds = new Set(
+      (await TtsRender.distinct('storyId', { storyId: { $in: stories.map((story) => story._id) } }))
+        .map((id) => id.toString())
+    );
+
+    res.json(stories.map((story) => ({
+      ...story.toObject(),
+      hasAudio: audioIds.has(story._id.toString()),
+    })));
   } catch (error) {
     req.log.error({ err: error }, 'Error fetching user stories');
     res.status(500).json({ message: 'Server error fetching stories' });
@@ -79,7 +90,7 @@ router.get('/mine', requireAuth, async (req: Request, res: Response) => {
 // GET /api/stories — public browse with filters
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const { nativeLang, learningLang, level, search, page = '1' } = req.query;
+    const { nativeLang, learningLang, level, search, hasAudio, page = '1' } = req.query;
     const limit = 12;
     const skip = (parseInt(page as string, 10) - 1) * limit;
 
@@ -95,13 +106,28 @@ router.get('/', async (req: Request, res: Response) => {
         { topic: { $regex: search, $options: 'i' } },
       ];
     }
+    // Audio only exists once a TTS render has been produced for the story.
+    if (hasAudio === 'true' || hasAudio === 'false') {
+      const audioStoryIds = await TtsRender.distinct('storyId');
+      filter._id = hasAudio === 'true' ? { $in: audioStoryIds } : { $nin: audioStoryIds };
+    }
 
     const [stories, total] = await Promise.all([
       Story.find(filter).select('-chapters.sentences').sort({ createdAt: -1 }).skip(skip).limit(limit),
       Story.countDocuments(filter),
     ]);
 
-    res.json({ stories, total, page: parseInt(page as string, 10), pages: Math.ceil(total / limit) });
+    // Flag the page's stories that have at least one render, so the UI can badge them.
+    const audioIds = new Set(
+      (await TtsRender.distinct('storyId', { storyId: { $in: stories.map((story) => story._id) } }))
+        .map((id) => id.toString())
+    );
+    const payload = stories.map((story) => ({
+      ...story.toObject(),
+      hasAudio: audioIds.has(story._id.toString()),
+    }));
+
+    res.json({ stories: payload, total, page: parseInt(page as string, 10), pages: Math.ceil(total / limit) });
   } catch (error) {
     req.log.error({ err: error }, 'Error fetching stories');
     res.status(500).json({ message: 'Server error fetching stories' });

@@ -25,7 +25,8 @@
     "language": "Language",
     "switchLanguage": "Switch language",
     "openMenu": "Open menu",
-    "closeMenu": "Close menu"
+    "closeMenu": "Close menu",
+    "moreActions": "More actions"
   },
   "audio": {
     "requesting": "Requesting…",
@@ -131,6 +132,11 @@
     "filterLearningLang": "Learning language",
     "allLevels": "All levels",
     "allLanguages": "All languages",
+    "filterAudio": "With audio",
+    "audioTag": "Audio",
+    "viewMode": "Story layout",
+    "viewGrid": "Grid view",
+    "viewList": "List view",
     "noResults": "No stories found. Try adjusting your filters.",
     "aiModelTag": "AI: {{model}}",
     "manualTag": "Written manually",
@@ -378,7 +384,10 @@
     "sentences": "{{count}} sentences",
     "generating": "Generating…",
     "read": "Read",
-    "review": "Review"
+    "review": "Review",
+    "noResults": "No stories match your filters.",
+    "emptyView": "No stories to show here.",
+    "clearFilters": "Clear filters"
   },
   "profile": {
     "title": "My Profile",

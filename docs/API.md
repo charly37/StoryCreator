@@ -134,6 +134,7 @@ Browse published stories with optional filters and pagination.
 | `learningLang` | Filter by learning language code (e.g. `fr`) |
 | `level` | `beginner`, `intermediate`, or `advanced` |
 | `search` | Full-text search on title (both languages) and labels |
+| `hasAudio` | `true` to return only stories with generated audio, `false` to exclude them |
 | `page` | Page number, default `1` (12 results per page) |
 
 **Response `200`**
@@ -147,7 +148,8 @@ Browse published stories with optional filters and pagination.
 }
 ```
 
-Story objects in list views omit the `sentences` array for performance.
+Story objects in list views omit the `sentences` array for performance. Each story also carries
+`hasAudio`, derived from whether a TTS render exists for it.
 
 Publisher attribution notes:
 - Stories created from the website have `creationSource: "ui"`.
@@ -158,7 +160,7 @@ Publisher attribution notes:
 
 ### `GET /api/stories/mine`
 
-*Auth required.* Returns all stories (published and draft) belonging to the authenticated user, sorted by `updatedAt` descending. Sentences are excluded.
+*Auth required.* Returns all stories (published and draft) belonging to the authenticated user, sorted by `updatedAt` descending. Sentences are excluded. Each story carries `hasAudio` (true when a TTS render exists), matching the browse endpoint.
 
 ---
 
