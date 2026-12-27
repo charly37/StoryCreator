@@ -25,14 +25,14 @@
     "express-rate-limit": "^8.7.6",
     "express-session": "^1.19.0",
     "fflate": "^0.8.4",
-    "i18next": "^27.2.12",
-    "i18next-browser-languagedetector": "^8.3.1",
-    "mongoose": "^9.13.4",
-    "openai": "^7.74.0",
+    "i18next": "^27.2.15",
+    "i18next-browser-languagedetector": "^8.3.2",
+    "mongoose": "^9.13.6",
+    "openai": "^7.80.0",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
-    "react-i18next": "^18.0.3",
-    "react-router-dom": "^7.18.7"
+    "react-i18next": "^18.0.4",
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@emotion/react": "^11.14.0",
@@ -43,7 +43,7 @@
     "@types/express": "^5.0.6",
     "@types/express-session": "^1.19.0",
     "@types/node": "^26.6.12",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "concurrently": "^10.1.0",
     "copy-webpack-plugin": "^14.0.0",
@@ -55,9 +55,9 @@
     "react-dom": "^19.3.1",
     "style-loader": "^4.0.0",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2",
-    "webpack": "5.113.0",
+    "typescript": "^7.1.2",
+    "webpack": "5.114.1",
     "webpack-cli": "7.3.3",
-    "webpack-dev-server": "^6.2.1"
+    "webpack-dev-server": "^6.4.1"
   }
 }
